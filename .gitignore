@@ -44,5 +44,7 @@ translations.pot
 
 create-db-schema.sql
 
+.env
+
 test.http
 node_modules

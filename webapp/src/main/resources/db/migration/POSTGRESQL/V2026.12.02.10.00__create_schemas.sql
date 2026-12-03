@@ -1,0 +1,7 @@
+CREATE SCHEMA IF NOT EXISTS simple;
+CREATE SCHEMA IF NOT EXISTS causewayExtSecman;
+CREATE SCHEMA IF NOT EXISTS causewayExtAuditTrail;
+CREATE SCHEMA IF NOT EXISTS causewayExtCommandLog;
+CREATE SCHEMA IF NOT EXISTS causewayExtExecutionLog;
+CREATE SCHEMA IF NOT EXISTS causewayExtExecutionOutbox;
+CREATE SCHEMA IF NOT EXISTS causewayExtSessionLog;

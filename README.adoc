@@ -198,3 +198,24 @@ The Spring Boot profile is also used to add the dependency to the SQL Server dri
 
 The prerequisites to try this out are a SQL Server database running on `localhost` and with the credentials as specified in `config/application-SQLSERVER.properties`; adjust as necessary.
 
+
+== Docker / PostgreSQL
+
+The app can also be run as a docker-compose stack, consisting of the app and a PostgreSQL 17 database.
+The database schema is created by the Flyway migrations in `webapp/src/main/resources/db/migration/POSTGRESQL`.
+
+From the `webapp` directory:
+
+[source,bash]
+----
+cp .env.example .env        # then set POSTGRES_PASSWORD
+docker compose up --build
+----
+
+The app is then available at `http://localhost:8080`.
+
+The `POSTGRESQL` Spring Boot profile (`config/application-POSTGRESQL.properties`) is activated by the `SPRING_PROFILES_ACTIVE` environment variable set in `docker-compose.yml`.
+The database is `simplemultitenancy`; the user and password are taken from `.env`.
+Database data is kept in the `postgres-data` named volume; use `docker compose down -v` to remove it.
+
+To run against a PostgreSQL database outside docker, use `-Dspring.profiles.active=POSTGRESQL` and set `POSTGRES_HOST`, `POSTGRES_PORT`, `POSTGRES_USER` and `POSTGRES_PASSWORD` as required.

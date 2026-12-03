@@ -265,6 +265,11 @@
                     <artifactId>postgresql</artifactId>
                     <!-- <version>42.2.12</version> ... version already managed -->
                 </dependency>
+                <!-- required by Flyway 10+ to support PostgreSQL migrations -->
+                <dependency>
+                    <groupId>org.flywaydb</groupId>
+                    <artifactId>flyway-database-postgresql</artifactId>
+                </dependency>
             </dependencies>
         </profile>
 
