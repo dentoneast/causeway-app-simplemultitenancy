@@ -1,0 +1,88 @@
+# PostgreSQL roles and database scripts
+
+Creates the PostgreSQL database and two login roles used by the `causeway-app-simpleapp` webapp:
+
+| Role | Purpose | Attributes |
+|---|---|---|
+| `simpleapp_migrator` | Owns the `simplemultitenancy` database and its schemas. Used by Flyway for DDL. | `LOGIN NOSUPERUSER NOBYPASSRLS` |
+| `simpleapp_runtime` | Used by the running application. Receives DML only. Subject to row-level security once enabled. | `LOGIN NOSUPERUSER NOBYPASSRLS`, no DDL |
+
+The scripts are idempotent and take passwords from the environment, so none are stored in the repository.
+
+## Files
+
+| File | Runs against | Purpose |
+|---|---|---|
+| `01-roles.sql` | `postgres` | Creates or resets both roles |
+| `02-database.sql` | `postgres` | Creates `simplemultitenancy`, owned by the migrator |
+| `03-grants.sql` | `simplemultitenancy` | Schemas, default privileges, runtime grants. Run before and after Flyway |
+| `04-verify.sql` | `simplemultitenancy` | Read-only check of roles, owners and privileges |
+| `setup.sh` | either | Runner for the above. Works on a standard server and in the Docker image |
+
+## Order of operations
+
+1. `setup.sh init` runs 01, 02 and 03.
+2. Start the application. Flyway runs the migrations as the migrator.
+3. `setup.sh grants` runs 03 again, so grants apply to objects created by the migrations (including `public.sequence`). Run this after every deployment that adds tables.
+4. `setup.sh verify` (optional) checks the result.
+
+## Standard PostgreSQL server
+
+Requires `psql` and a login with `CREATEROLE` and `CREATEDB` (a superuser in practice). The database server must be PostgreSQL 15 or newer.
+
+```bash
+cd webapp/db/postgres
+export PGHOST=localhost PGPORT=5432 PGUSER=postgres PGPASSWORD='<admin password>'
+export PG_MIGRATOR_PASSWORD='<migrator password>'
+export PG_RUNTIME_PASSWORD='<runtime password>'
+
+./setup.sh init
+./setup.sh verify
+```
+
+After Flyway has run:
+
+```bash
+./setup.sh grants
+```
+
+Optional overrides: `APP_DB` (default `simplemultitenancy`), `PG_MIGRATOR_ROLE` (default `simpleapp_migrator`), `PG_RUNTIME_ROLE` (default `simpleapp_runtime`).
+
+Managed services (for example RDS) do not give the admin login superuser rights. Use the provider's admin role and check it can create roles and databases.
+
+## PostgreSQL in Docker
+
+The `postgres` image runs every executable file in `/docker-entrypoint-initdb.d` once, on first initialisation of an empty data directory. Mount `setup.sh` there and the SQL files alongside it.
+
+```bash
+cd webapp
+docker run -d --name simpleapp-pg \
+  -e POSTGRES_DB=simplemultitenancy \
+  -e POSTGRES_USER=simpleapp \
+  -e POSTGRES_PASSWORD='<admin password>' \
+  -e PG_MIGRATOR_PASSWORD='<migrator password>' \
+  -e PG_RUNTIME_PASSWORD='<runtime password>' \
+  -e SQL_DIR=/db-scripts \
+  -v "$PWD/db/postgres:/db-scripts:ro" \
+  -v "$PWD/db/postgres/setup.sh:/docker-entrypoint-initdb.d/00-setup.sh:ro" \
+  postgres:17
+```
+
+The init script only runs when the data directory is empty. For an existing volume, run the runner inside the container. The folder must be mounted into the container at `/db-scripts` as above:
+
+```bash
+docker exec -e PG_MIGRATOR_PASSWORD='<migrator password>' \
+  -e PG_RUNTIME_PASSWORD='<runtime password>' \
+  -e SQL_DIR=/db-scripts simpleapp-pg /db-scripts/setup.sh init
+```
+
+`setup.sh` must be executable (`chmod +x setup.sh`). The image runs executable init scripts directly and sources the others.
+
+`docker-compose.yml` is not yet wired to these scripts. That change is in phase 4 of `docs/POSTGRESQL_RLS_MULTIAPPSPACE_PLAN.md`.
+
+## Notes
+
+- Schema names are lowercase. Unquoted identifiers in the Flyway migrations fold to lowercase (for example `causewayExtSecman` becomes `causewayextsecman`).
+- `public.flyway_schema_history` is not granted to the runtime role.
+- The runtime role has no `CREATE` on any schema, and no ownership of any object.
+- In `public`, the runtime role is granted only the EclipseLink `SEQUENCE` table. Other objects there are not granted.

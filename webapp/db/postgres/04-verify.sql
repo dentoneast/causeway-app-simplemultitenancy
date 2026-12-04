@@ -1,0 +1,37 @@
+\set ON_ERROR_STOP on
+--
+-- 04-verify.sql
+--
+-- Read-only checks of the roles, ownership and privileges created by 01-03.
+-- Required psql variables: app_db, migrator_role, runtime_role
+-- Run connected to the application database.
+--
+
+\echo '--- roles (runtime must be NOSUPERUSER and NOBYPASSRLS)'
+SELECT rolname, rolsuper, rolbypassrls, rolcreatedb, rolcreaterole, rolcanlogin
+FROM pg_roles
+WHERE rolname IN (:'migrator_role', :'runtime_role')
+ORDER BY rolname;
+
+\echo '--- database owner'
+SELECT datname, pg_get_userbyid(datdba) AS owner
+FROM pg_database
+WHERE datname = :'app_db';
+
+\echo '--- schema owners and runtime privileges (runtime: USAGE=t, CREATE=f)'
+SELECT n.nspname AS schema,
+       pg_get_userbyid(n.nspowner) AS owner,
+       has_schema_privilege(:'runtime_role', n.nspname, 'USAGE') AS runtime_usage,
+       has_schema_privilege(:'runtime_role', n.nspname, 'CREATE') AS runtime_create
+FROM pg_namespace n
+WHERE n.nspname IN ('public', 'simple', 'causewayextsecman', 'causewayextaudittrail',
+                    'causewayextcommandlog', 'causewayextexecutionlog',
+                    'causewayextexecutionoutbox', 'causewayextsessionlog')
+ORDER BY n.nspname;
+
+\echo '--- runtime table privileges (flyway_schema_history must not appear)'
+SELECT table_schema, table_name, string_agg(privilege_type, ', ' ORDER BY privilege_type) AS privileges
+FROM information_schema.table_privileges
+WHERE grantee = :'runtime_role'
+GROUP BY table_schema, table_name
+ORDER BY table_schema, table_name;

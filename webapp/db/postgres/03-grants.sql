@@ -1,0 +1,70 @@
+\set ON_ERROR_STOP on
+--
+-- 03-grants.sql
+--
+-- Application schemas, default privileges and runtime grants.
+--
+-- Required psql variables: migrator_role, runtime_role
+-- Run connected to the application database as a superuser or as the migrator role.
+-- Idempotent.
+--
+-- Run order:
+--   1. After 01-roles.sql and 02-database.sql, before Flyway. Creates the schemas (owned by the
+--      migrator) and sets default privileges, so tables Flyway creates later are granted automatically.
+--   2. After Flyway migrations. Grants on existing objects, including the public.sequence table
+--      that the EclipseLink sequencing uses, need those objects to exist. Safe to re-run.
+--
+-- Note: public.flyway_schema_history is deliberately NOT granted to the runtime role.
+--
+
+CREATE TEMP TABLE app_schemas (name text PRIMARY KEY);
+INSERT INTO app_schemas (name) VALUES
+    ('simple'),
+    ('causewayextsecman'),
+    ('causewayextaudittrail'),
+    ('causewayextcommandlog'),
+    ('causewayextexecutionlog'),
+    ('causewayextexecutionoutbox'),
+    ('causewayextsessionlog');
+
+-- 1. Schemas, owned by the migrator
+SELECT format('CREATE SCHEMA IF NOT EXISTS %I', name) FROM app_schemas ORDER BY name
+\gexec
+
+SELECT format('ALTER SCHEMA %I OWNER TO %I', name, :'migrator_role') FROM app_schemas ORDER BY name
+\gexec
+
+-- 2. Public schema: no object creation by PUBLIC (PostgreSQL 15+ default, made explicit)
+REVOKE CREATE ON SCHEMA public FROM PUBLIC;
+
+-- 3. Runtime role: connect and use the application schemas
+SELECT format('GRANT CONNECT ON DATABASE %I TO %I', current_database(), :'runtime_role')
+\gexec
+
+SELECT format('GRANT USAGE ON SCHEMA %I TO %I', name, :'runtime_role') FROM app_schemas ORDER BY name
+\gexec
+
+-- 4. Default privileges for objects the migrator creates in the future
+SELECT format('ALTER DEFAULT PRIVILEGES FOR ROLE %I IN SCHEMA %I GRANT SELECT, INSERT, UPDATE, DELETE ON TABLES TO %I',
+              :'migrator_role', name, :'runtime_role')
+FROM app_schemas ORDER BY name
+\gexec
+
+SELECT format('ALTER DEFAULT PRIVILEGES FOR ROLE %I IN SCHEMA %I GRANT USAGE, SELECT ON SEQUENCES TO %I',
+              :'migrator_role', name, :'runtime_role')
+FROM app_schemas ORDER BY name
+\gexec
+
+-- 5. Existing objects in the application schemas (no-op on an empty schema)
+SELECT format('GRANT SELECT, INSERT, UPDATE, DELETE ON ALL TABLES IN SCHEMA %I TO %I', name, :'runtime_role')
+FROM app_schemas ORDER BY name
+\gexec
+
+SELECT format('GRANT USAGE, SELECT ON ALL SEQUENCES IN SCHEMA %I TO %I', name, :'runtime_role')
+FROM app_schemas ORDER BY name
+\gexec
+
+-- 6. Public-schema table used by EclipseLink sequencing (created by Flyway; granted only if present)
+SELECT format('GRANT SELECT, INSERT, UPDATE, DELETE ON TABLE public.sequence TO %I', :'runtime_role')
+WHERE to_regclass('public.sequence') IS NOT NULL
+\gexec
