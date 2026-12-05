@@ -2,7 +2,7 @@
 
 ## Task
 
-Enable PostgreSQL row-level security (RLS) for the `causeway-app-simpleapp` webapp, using EclipseLink
+Enable PostgreSQL row-level security (RLS) for the `causeway-app-simplemultitenancy` webapp, using EclipseLink
 multi-tenancy (appspace isolation), so that data belonging to one appspace cannot be read or written through
 another.
 
@@ -47,6 +47,18 @@ An **appspace slug** is the URL-safe, unique name for an appspace (used as a sub
   implemented). Decisions recorded: `ATPATH` option (c); Wicket disabled for client deployments and used only for the
   Admin UI; Basic auth disabled for client deployments; local Secman identity for a pilot; no cross-appspace operator
   view by default.
+- Endpoint paths changed from `/v1/appspaces/...` to `/api/v1/appspaces/...` everywhere in this document. Checked
+  for collisions: the webapp mounts Causeway at `/restful`, `/wicket`, `/graphql`, `/graphiql` and `/swagger-ui`, and
+  no custom `/api` mapping exists in `webapp/src`. No collision found.
+- Interim fix verified live on `postgres:17` through Restful Objects: insert stored the default appspace UUID
+  (`00000000-0000-0000-0000-000000000001`) and delete succeeded. Without `stringtype=unspecified` the insert failed
+  because EclipseLink bound `appspace_id` as `varchar`.
+- README "Docker / PostgreSQL" section added (`8a4436a`). `docker compose config` validates.
+- Git: `origin` is `https://github.com/dentoneast/causeway-app-simplemultitenancy.git`. Local `origin/main` exists
+  at `bb3f8fd`. Later commits `4f18ac7` (artifact rename) and `bb3f8fd` (Java target downgraded to 17) are the
+  current baseline.
+- Known mismatch: `webapp/Dockerfile` still builds and runs on JDK 21 (`maven:3.9-eclipse-temurin-21`,
+  `eclipse-temurin:21-jre`), while the build targets Java 17. See open items.
 
 ## Outcome of this phase
 
@@ -269,7 +281,7 @@ token. The presentation layer does not share server-side sessions.
 1. The user signs in through the identity provider (OIDC, authorization code with PKCE). The token lists the
    user's memberships, or carries no appspace at all.
 2. To work in an appspace, the client calls the exchange endpoint, for example
-   `POST /v1/appspaces/{slug}/token` (token exchange, RFC 8693). The server resolves the slug with
+   `POST /api/v1/appspaces/{slug}/token` (token exchange, RFC 8693). The server resolves the slug with
    `simple.func_resolve_appspace`, checks membership, refuses `SUSPENDED`, `ARCHIVED` and non-`ACTIVE` appspaces,
    and returns a short-lived token with one `appspace_id` claim holding the verified UUID.
 3. Every API request uses that token. The server verifies the signature, checks the claim against the membership
@@ -282,7 +294,7 @@ define. RLS receives one verified UUID. Mobile apps and SPAs need no special han
 do not carry authority.
 
 **Alternative: explicit path segment with a membership token.** For example
-`/v1/appspaces/{slug}/simpleobjects`, with a token that lists the appspaces the user may use. The path is the
+`/api/v1/appspaces/{slug}/simpleobjects`, with a token that lists the appspaces the user may use. The path is the
 selector and the token list is the authority. A path slug not in the list returns 403, and an unknown slug returns
 404. Use this only where one client view must show data across several appspaces, or where readable, cacheable
 URLs matter more than token simplicity. The exchange still resolves the slug through `func_resolve_appspace`.
@@ -331,7 +343,7 @@ steps below connect the token design (phase 4 and the identity section) to Cause
    is what scopes them.
 
 3. **Token filter.** Verify the signature, issuer, audience, expiry, the `appspace_id` claim and the membership
-   version. Apply it to `/v1/appspaces/**` and to every Causeway endpoint that clients call. Deny unmapped paths by
+   version. Apply it to `/api/v1/appspaces/**` and to every Causeway endpoint that clients call. Deny unmapped paths by
    default.
 
 4. **Causeway bridge (trust boundary).** After the filter verifies the token, it creates a pre-verified identity and
@@ -499,7 +511,7 @@ below is decided yet. They build on phases 4 and 5.
    - Browser SPA: access token in memory only, never in `localStorage`. If tokens must stay out of the browser, use a
      backend-for-frontend instead.
 
-2. **Appspace token exchange.** `POST /v1/appspaces/{slug}/token` resolves the slug with
+2. **Appspace token exchange.** `POST /api/v1/appspaces/{slug}/token` resolves the slug with
    `simple.func_resolve_appspace`, checks membership (step 3), refuses `SUSPENDED`, `ARCHIVED` and non-`ACTIVE`
    appspaces, and returns an access token with the claim `appspace_id` (the verified UUID) and the membership
    version (step 5). The exchange is the only place where a slug becomes a UUID. The audit row (step 8) is written
@@ -561,6 +573,8 @@ below is decided yet. They build on phases 4 and 5.
 ## Open items
 
 - Appspace source: confirm the scoped access token as default and the path option for multi-appspace views (phase 4).
+- Endpoint prefix: `/api/v1/appspaces/...` is in use. Confirm before the exchange endpoint is implemented.
+- JDK version: `webapp/Dockerfile` uses JDK 21 while the build targets Java 17 (`bb3f8fd`). Align the image or the build.
 - Membership model: `ATPATH` option (c) is recommended (phase 4B decisions). Confirm before implementation (identity section, step 12).
 - Identity source: local Secman passwords for a pilot, or an external IdP later (phase 4B, step 2).
 - Basic auth: confirm it is disabled for client deployments (phase 4B, step 6).
