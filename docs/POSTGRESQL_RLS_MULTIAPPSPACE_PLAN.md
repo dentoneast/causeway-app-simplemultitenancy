@@ -65,6 +65,12 @@ An **appspace slug** is the URL-safe, unique name for an appspace (used as a sub
   schema via `@Table(schema = SimpleModule.SCHEMA)`.
 - Dynamic schema selection analysed (no code changes). Options: `search_path` per transaction, EclipseLink schema
   discriminator (needs a spike), or static persistence units (rejected). Recorded in the tenancy section.
+- Phase 4 executed as a decision record: the recommended scoped access token is adopted as the appspace source, with
+  the path option kept for multi-appspace views and the header option rejected. No code changed. The exchange endpoint
+  itself is not implemented yet (identity section, step 2, and phase 5).
+- Phase 4B executed in part: static spike of step 1 against the Causeway 3.6.0 jars (no running webapp, no code).
+  Findings are recorded under "Spike results" in Phase 4B. The 4B decisions were wrongly described as adopted; they
+  remain recommendations until confirmed. Implementation of steps 2 to 8 is not started.
 
 ## Outcome of this phase
 
@@ -277,12 +283,17 @@ Notes:
   `app.current_appspace` themselves or run with a documented bypass.
 - The `flyway_schema_history` table is never granted to the runtime role.
 
-### Phase 4: appspace source (recommended, decision needed)
+### Phase 4: appspace source (done: decision recorded)
+
+Status: the scoped access token is adopted as the appspace source. The path option is kept for multi-appspace views.
+The header option is rejected. Implementation belongs to the identity section and phase 5. The 4B decisions below
+(ATPATH option (c), Basic auth disabled for client deployments, Wicket limited to the Admin UI) are recommendations
+and are not yet confirmed.
 
 The clients are separate web, iOS and Android apps that call a REST API. Each request carries a bearer access
 token. The presentation layer does not share server-side sessions.
 
-**Recommended: scoped access token (default).** The appspace is part of the token, not a per-request selector.
+**Adopted: scoped access token (default).** The appspace is part of the token, not a per-request selector.
 
 1. The user signs in through the identity provider (OIDC, authorization code with PKCE). The token lists the
    user's memberships, or carries no appspace at all.
@@ -343,6 +354,20 @@ steps below connect the token design (phase 4 and the identity section) to Cause
    - a custom `Authenticator` can be registered without `causeway-security-spring`;
    - `InteractionContextFactory` can open a Causeway interaction for a given `ApplicationUser` without a password.
    Done when a test endpoint runs a query as a mapped user with the appspace UUID set.
+
+   **Spike results (static, Causeway 3.6.0 jars, 4B step 1).** Not yet run in the webapp.
+   - `Authenticator` has `canAuthenticate(Class<? extends AuthenticationRequest>)`, `authenticate(AuthenticationRequest,
+     String)` and `logout()`. Causeway selects it by request class, so a custom `AuthenticationRequest` type is the
+     hook. It is in `causeway-core-security`, which the webapp already uses, so `causeway-security-spring` is not needed.
+   - `InteractionContextFactory` has no method that opens a user interaction. It only offers `anonymous()`, `health()`
+     and `testing()`. The user path goes through `AuthenticationManager.authenticate(...)` with the custom request.
+     The statement that the factory opens an interaction "without a password" is therefore incorrect as written.
+   - `AuthenticationRequest` exposes only `getName()` and `streamRoles()`. A bridge request can carry a verified name
+     and roles, with no password.
+   - `Authorizor` has `isVisible(InteractionContext, Identifier)` and `isUsable(InteractionContext, Identifier)`. Step 5
+     can hook here.
+   - Still open for the running spike: whether a servlet filter ahead of Causeway reads the bearer token, and whether
+     `AuthenticationManager` accepts the custom request on the Restful Objects path.
 
 2. **Identity mapping.** The token `sub` maps to exactly one `ApplicationUser`, through a stable column (`username`, or
    a new `external_subject` when an IdP is used). Users stay global. Appspace membership (identity section, step 3)
@@ -680,9 +705,9 @@ which stays off until a customer requires it.
 
 - Tenancy storage model: confirm the shared schema and RLS as default (analysis section above).
 - Dynamic schema: spike the EclipseLink schema discriminator against the Causeway 3.6 version before choosing it.
-- Appspace source: confirm the scoped access token as default and the path option for multi-appspace views (phase 4).
+- Appspace source: closed in phase 4 (scoped access token adopted, path option kept for multi-appspace views).
 - Endpoint prefix: `/api/v1/appspaces/...` is in use. Confirm before the exchange endpoint is implemented.
-- Membership model: `ATPATH` option (c) is recommended (phase 4B decisions). Confirm before implementation (identity section, step 12).
+- Membership model: `ATPATH` option (c) adopted with phase 4. Still to implement (identity section, step 12).
 - Identity source: local Secman passwords for a pilot, or an external IdP later (phase 4B, step 2).
 - Basic auth: confirm it is disabled for client deployments (phase 4B, step 6).
 - Wicket scope: confirm it is disabled in client deployments and used only for the Admin UI (phase 4B, step 6).
