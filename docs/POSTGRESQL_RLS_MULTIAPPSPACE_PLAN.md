@@ -72,6 +72,14 @@ An **appspace slug** is the URL-safe, unique name for an appspace (used as a sub
   bearer path on the webapp (port 8081, H2, spike code uncommitted under `custom/spike/`). Results are under step 1.
   Findings are recorded under "Spike results" in Phase 4B. The 4B decisions were wrongly described as adopted; they
   remain recommendations until confirmed. Implementation of steps 2 to 8 is not started.
+- Plan update committed (`2660816`). Spike code committed as-is (`de9fa24`), then renamed and cleaned up (`8d66815`).
+  The spike is the base for the implementation, not a throwaway. Package is now `domainapp.webapp.custom.auth`:
+  `BearerTokenFilter`, `BearerTokenAuthenticationStrategy`, `BearerAuthenticator`, `BearerAuthenticationRequest`,
+  `SecmanAuthenticatorConfig`, `PilotTokenVerifier`. The stale "reverted after the run" config comment is replaced.
+  Compiles offline (`mvn -o -q compile`). The running instance on port 8081 was not restarted, so the rename is
+  compile-verified only.
+- Decision: the pilot stub (static token `spike-token-secman-admin`, verified by `PilotTokenVerifier`) stays until the
+  identity source is decided. A signed token (step 3) is not implemented yet.
 
 ## Outcome of this phase
 
@@ -356,9 +364,11 @@ steps below connect the token design (phase 4 and the identity section) to Cause
    - `InteractionContextFactory` can open a Causeway interaction for a given `ApplicationUser` without a password.
    Done when a test endpoint runs a query as a mapped user with the appspace UUID set.
 
-   **Spike results, running webapp (4B step 1, run 5 Dec 2026).** Spike code: `custom/spike/` (uncommitted), with a
-   temporary `causeway.viewer.restfulobjects.authentication.strategy-class-name` in `application.properties`.
-   - **Filter reads the bearer token ahead of Causeway: confirmed.** `SpikeBearerFilter` (highest precedence) on
+   **Spike results, running webapp (4B step 1, run 5 Dec 2026).** Spike code was committed as `de9fa24` and renamed
+   in `8d66815` (names below are the spike names; the current names are in the revision log). The strategy is set in
+   `application.properties` (`causeway.viewer.restfulobjects.authentication.strategy-class-name`).
+   - **Filter reads the bearer token ahead of Causeway: confirmed.** `SpikeBearerFilter` (now `BearerTokenFilter`,
+     highest precedence) on
      `/restful/` puts the verified name on the request. Token `spike-token-secman-admin` returns 200 for
      `GET /restful/user` as `secman-admin` with its full roles. No Basic header was sent.
    - **Custom request accepted on the Restful Objects path: confirmed.** `AuthenticationManager` authenticates
