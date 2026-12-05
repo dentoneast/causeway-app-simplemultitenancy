@@ -288,7 +288,7 @@
                         <artifactId>jib-maven-plugin</artifactId>
                         <configuration>
                             <from>
-                                <image>eclipse-temurin:21.0.2_13-jdk-alpine</image>
+                                <image>eclipse-temurin:17-jdk-alpine</image>
                             </from>
                             <container>
                                 <jvmFlags>
