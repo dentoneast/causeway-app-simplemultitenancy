@@ -10,11 +10,11 @@
         <relativePath/>
     </parent>
 
-    <artifactId>simpleapp-jpa</artifactId>
+    <artifactId>simplemultitenancy-app-parent</artifactId>
     <groupId>org.apache.causeway.starters</groupId>
     <version>3.6.0</version>
-
-    <name>SimpleApp (JPA) - Parent</name>
+    
+    <name>${project.artifactId}:${project.version}</name>
 
     <packaging>pom</packaging>
 
@@ -32,24 +32,24 @@
             <!-- this project's own modules -->
             <dependency>
                 <groupId>${project.groupId}</groupId>
-                <artifactId>simpleapp-jpa-module-simple</artifactId>
+                <artifactId>simplemultitenancy-module-simple</artifactId>
                 <version>${project.version}</version>
             </dependency>
             <dependency>
                 <groupId>${project.groupId}</groupId>
-                <artifactId>simpleapp-jpa-module-simple-tests</artifactId>
+                <artifactId>simplemultitenancy-module-simple-tests</artifactId>
                 <version>${project.version}</version>
                 <scope>test</scope>
                 <type>test-jar</type>
             </dependency>
             <dependency>
                 <groupId>${project.groupId}</groupId>
-                <artifactId>simpleapp-jpa-webapp</artifactId>
+                <artifactId>simplemultitenancy-webapp</artifactId>
                 <version>${project.version}</version>
             </dependency>
             <dependency>
                 <groupId>${project.groupId}</groupId>
-                <artifactId>simpleapp-jpa-webapp-tests</artifactId>
+                <artifactId>simplemultitenancy-webapp-tests</artifactId>
                 <version>${project.version}</version>
                 <scope>test</scope>
                 <type>test-jar</type>

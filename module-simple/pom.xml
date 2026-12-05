@@ -5,13 +5,14 @@
     <modelVersion>4.0.0</modelVersion>
 
     <parent>
-        <artifactId>simpleapp-jpa</artifactId>
+        <artifactId>simplemultitenancy-app-parent</artifactId>
         <groupId>org.apache.causeway.starters</groupId>
         <version>3.6.0</version>
     </parent>
 
-    <artifactId>simpleapp-jpa-module-simple</artifactId>
-    <name>SimpleApp (JPA) - Simple Module</name>
+    <artifactId>simplemultitenancy-module-simple</artifactId>
+    
+    <name>${project.artifactId}:${project.version}</name>
 
     <build>
         <resources>
