@@ -219,3 +219,10 @@ The database is `simplemultitenancy`; the user and password are taken from `.env
 Database data is kept in the `postgres-data` named volume; use `docker compose down -v` to remove it.
 
 To run against a PostgreSQL database outside docker, use `-Dspring.profiles.active=POSTGRESQL` and set `POSTGRES_HOST`, `POSTGRES_PORT`, `POSTGRES_USER` and `POSTGRES_PASSWORD` as required.
+
+Notes:
+
+* The PostgreSQL JDBC driver is bundled only when Maven runs with `-Dspring.profiles.active=POSTGRESQL`. The Dockerfile passes this flag.
+* The JDBC URL sets `stringtype=unspecified`, so EclipseLink can bind the `UUID` `appspace_id` column. This applies to every string bind on this profile.
+* `SimpleObject.appspace_id` is an interim value. New objects are written to the default appspace (`00000000-0000-0000-0000-000000000001`) until multi-appspace support is added.
+* The application still connects as the database owner. Row-level security is not active until the runtime role is wired in; see `docs/POSTGRESQL_RLS_MULTIAPPSPACE_PLAN.md`.

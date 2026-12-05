@@ -40,6 +40,9 @@ An **appspace slug** is the URL-safe, unique name for an appspace (used as a sub
 - Phase 2 implemented (database side): registry migration, grants, provisioning script, verify checks.
 - Phase 3 implemented: migration `V2026.12.05.10.05__add_appspace_rls_simple_SimpleObject.sql` (column, backfill,
   foreign key, keys, RLS policy). Tested in `postgres:17`.
+- Interim fix (not a phase): `SimpleObject` maps `appspace_id` (non-updatable), defaulted to the default appspace on
+  persist. SQL Server migration `V2026.12.05.10.10` adds the column there. The PostgreSQL JDBC URL adds
+  `stringtype=unspecified` so the UUID binds to the `uuid` column. Verified: insert and delete on `postgres:17`.
 - Phase 4B added: Causeway integration for the token design, and an internal Admin UI plan (proposals, not
   implemented). Decisions recorded: `ATPATH` option (c); Wicket disabled for client deployments and used only for the
   Admin UI; Basic auth disabled for client deployments; local Secman identity for a pilot; no cross-appspace operator
@@ -67,7 +70,11 @@ The scripts and README use the `appuser_*` role names (renamed in phase 2).
 
 - Flyway migrations live in `webapp/src/main/resources/db/migration/POSTGRESQL/`. Schemas are `simple` and the
   `causewayExt*` schemas, which are lowercased on creation.
-- `simple.SimpleObject` is the only application table. It has no `appspace_id` column.
+- `simple.SimpleObject` is the only application table. It has `appspace_id` (phase 3 on PostgreSQL, interim
+  migration on SQL Server). The entity maps it as non-updatable and defaults it to the default appspace on insert.
+  This is an interim value until phase 5 sets the appspace from the request.
+- Known gap on PostgreSQL: the JDBC URL uses `stringtype=unspecified` for the UUID bind. This applies to all string
+  binds on that profile and has not been checked across the rest of the app.
 - The application connects as `POSTGRES_USER` (`simpleapp`), which is a superuser in the Docker image. RLS does
   not apply to superusers, so RLS is not yet active.
 - EclipseLink DDL generation is off for the `POSTGRESQL` profile.
