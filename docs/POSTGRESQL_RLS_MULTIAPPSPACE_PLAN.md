@@ -68,7 +68,8 @@ An **appspace slug** is the URL-safe, unique name for an appspace (used as a sub
 - Phase 4 executed as a decision record: the recommended scoped access token is adopted as the appspace source, with
   the path option kept for multi-appspace views and the header option rejected. No code changed. The exchange endpoint
   itself is not implemented yet (identity section, step 2, and phase 5).
-- Phase 4B executed in part: static spike of step 1 against the Causeway 3.6.0 jars (no running webapp, no code).
+- Phase 4B executed in part: static spike of step 1 against the Causeway 3.6.0 jars, then a running spike of the
+  bearer path on the webapp (port 8081, H2, spike code uncommitted under `custom/spike/`). Results are under step 1.
   Findings are recorded under "Spike results" in Phase 4B. The 4B decisions were wrongly described as adopted; they
   remain recommendations until confirmed. Implementation of steps 2 to 8 is not started.
 
@@ -355,7 +356,26 @@ steps below connect the token design (phase 4 and the identity section) to Cause
    - `InteractionContextFactory` can open a Causeway interaction for a given `ApplicationUser` without a password.
    Done when a test endpoint runs a query as a mapped user with the appspace UUID set.
 
-   **Spike results (static, Causeway 3.6.0 jars, 4B step 1).** Not yet run in the webapp.
+   **Spike results, running webapp (4B step 1, run 5 Dec 2026).** Spike code: `custom/spike/` (uncommitted), with a
+   temporary `causeway.viewer.restfulobjects.authentication.strategy-class-name` in `application.properties`.
+   - **Filter reads the bearer token ahead of Causeway: confirmed.** `SpikeBearerFilter` (highest precedence) on
+     `/restful/` puts the verified name on the request. Token `spike-token-secman-admin` returns 200 for
+     `GET /restful/user` as `secman-admin` with its full roles. No Basic header was sent.
+   - **Custom request accepted on the Restful Objects path: confirmed.** `AuthenticationManager` authenticates
+     `SpikeAuthenticationRequest` through `SpikeAuthenticator`, with no password.
+   - **No cross-request leak: confirmed.** After a bearer request, a request without credentials returns 401.
+   - **Trust boundary (partial):** a spoofed `X-Spike-User` header has no effect. An invalid bearer returns 401.
+     A bearer token outside `/restful/` (`/wicket/`) is ignored and redirects to login (302).
+   - **Fails closed, not tested for intent:** a request with two `Authorization` headers (Basic with wrong password,
+     then Bearer) returns 401. The filter reads only the first header.
+   - **Regression:** Basic auth with the correct Secman password returns 200 and a wrong password returns 401. The
+     custom Secman `Authenticator` config is in effect; `causeway-security-spring` is absent from the runtime jar.
+   - **Not yet tested:** GraphQL on the bearer path (step 6), a mapped user that is not in the table, and the
+     "done when" check (a query as a mapped user with the appspace UUID set). Those need the bridge and appspace
+     provider from steps 2 to 4.
+   - Caveat: the token table only has one entry, so mapping and unknown-subject behaviour are not exercised. The
+     token is a static string, not a verified JWT.
+   - The static results below still apply to the SPI shapes.
    - `Authenticator` has `canAuthenticate(Class<? extends AuthenticationRequest>)`, `authenticate(AuthenticationRequest,
      String)` and `logout()`. Causeway selects it by request class, so a custom `AuthenticationRequest` type is the
      hook. It is in `causeway-core-security`, which the webapp already uses, so `causeway-security-spring` is not needed.
@@ -366,8 +386,8 @@ steps below connect the token design (phase 4 and the identity section) to Cause
      and roles, with no password.
    - `Authorizor` has `isVisible(InteractionContext, Identifier)` and `isUsable(InteractionContext, Identifier)`. Step 5
      can hook here.
-   - Still open for the running spike: whether a servlet filter ahead of Causeway reads the bearer token, and whether
-     `AuthenticationManager` accepts the custom request on the Restful Objects path.
+   - The two questions left open by the static check (filter reads the bearer token; custom request accepted on the
+     Restful Objects path) are answered by the running spike above.
 
 2. **Identity mapping.** The token `sub` maps to exactly one `ApplicationUser`, through a stable column (`username`, or
    a new `external_subject` when an IdP is used). Users stay global. Appspace membership (identity section, step 3)
