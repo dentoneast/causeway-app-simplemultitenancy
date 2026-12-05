@@ -35,3 +35,10 @@ FROM information_schema.table_privileges
 WHERE grantee = :'runtime_role'
 GROUP BY table_schema, table_name
 ORDER BY table_schema, table_name;
+
+\echo '--- appspace registry (runtime: no table access; EXECUTE on func_resolve_appspace only)'
+SELECT has_table_privilege(:'runtime_role', 'simple.appspace_registry', 'SELECT') AS registry_select,
+       has_table_privilege(:'runtime_role', 'simple.appspace_registry', 'INSERT') AS registry_insert,
+       has_table_privilege(:'runtime_role', 'simple.appspace_registry', 'UPDATE') AS registry_update,
+       has_table_privilege(:'runtime_role', 'simple.appspace_registry', 'DELETE') AS registry_delete,
+       has_function_privilege(:'runtime_role', 'simple.func_resolve_appspace(text)', 'EXECUTE') AS resolve_execute;

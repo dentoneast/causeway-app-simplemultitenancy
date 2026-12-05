@@ -68,3 +68,20 @@ FROM app_schemas ORDER BY name
 SELECT format('GRANT SELECT, INSERT, UPDATE, DELETE ON TABLE public.sequence TO %I', :'runtime_role')
 WHERE to_regclass('public.sequence') IS NOT NULL
 \gexec
+
+-- 7. Appspace registry (phase 2). Must run after steps 4 and 5, which would otherwise grant DML on it.
+--    The runtime role has no direct access to the registry or its identity sequence. It resolves slugs
+--    through simple.func_resolve_appspace only.
+SELECT format('REVOKE ALL ON TABLE simple.appspace_registry FROM %I', :'runtime_role')
+WHERE to_regclass('simple.appspace_registry') IS NOT NULL
+\gexec
+
+SELECT format('REVOKE ALL ON SEQUENCE %s FROM %I', seq, :'runtime_role')
+FROM (SELECT CASE WHEN to_regclass('simple.appspace_registry') IS NOT NULL
+                  THEN pg_get_serial_sequence('simple.appspace_registry', 'registry_id') END AS seq) s
+WHERE seq IS NOT NULL
+\gexec
+
+SELECT format('GRANT EXECUTE ON FUNCTION simple.func_resolve_appspace(text) TO %I', :'runtime_role')
+WHERE to_regprocedure('simple.func_resolve_appspace(text)') IS NOT NULL
+\gexec

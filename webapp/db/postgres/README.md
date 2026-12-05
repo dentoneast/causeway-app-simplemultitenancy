@@ -4,8 +4,8 @@ Creates the PostgreSQL database and two login roles used by the `causeway-app-si
 
 | Role | Purpose | Attributes |
 |---|---|---|
-| `simpleapp_migrator` | Owns the `simplemultitenancy` database and its schemas. Used by Flyway for DDL. | `LOGIN NOSUPERUSER NOBYPASSRLS` |
-| `simpleapp_runtime` | Used by the running application. Receives DML only. Subject to row-level security once enabled. | `LOGIN NOSUPERUSER NOBYPASSRLS`, no DDL |
+| `appuser_migrator` | Owns the `simplemultitenancy` database and its schemas. Used by Flyway for DDL and by provisioning. | `LOGIN NOSUPERUSER NOBYPASSRLS` |
+| `appuser_runtime` | Used by the running application. Receives DML only. Subject to row-level security once enabled. | `LOGIN NOSUPERUSER NOBYPASSRLS`, no DDL |
 
 The scripts are idempotent and take passwords from the environment, so none are stored in the repository.
 
@@ -18,6 +18,23 @@ The scripts are idempotent and take passwords from the environment, so none are 
 | `03-grants.sql` | `simplemultitenancy` | Schemas, default privileges, runtime grants. Run before and after Flyway |
 | `04-verify.sql` | `simplemultitenancy` | Read-only check of roles, owners and privileges |
 | `setup.sh` | either | Runner for the above. Works on a standard server and in the Docker image |
+| `appspace-provision.sql` | `simplemultitenancy`, as the migrator | Registers a new appspace in `simple.appspace_registry`. Not run automatically |
+
+## Appspace registry
+
+The registry (`simple.appspace_registry`) is created by a Flyway migration, which also seeds the `default` appspace (`00000000-0000-0000-0000-000000000001`). An appspace here is the same idea as a tenant.
+
+- The runtime role cannot read the registry table. It resolves a slug with `simple.func_resolve_appspace(slug)`, which returns the appspace UUID and status.
+- `03-grants.sql` revokes the default table grants on the registry, so the runtime role has no access to it. Re-run `grants` after each migration.
+- Provision an appspace as the migrator (the slug is checked against reserved names):
+
+```bash
+PGPASSWORD="$PG_MIGRATOR_PASSWORD" psql -X -h localhost -U appuser_migrator -d simplemultitenancy \
+  -v slug=acme -v display_name='Acme Ltd' -v description='Acme workspace' \
+  -f appspace-provision.sql
+```
+
+Slug rules: lowercase letters, digits and hyphens, 1 to 63 characters, no leading or trailing hyphen.
 
 ## Order of operations
 
@@ -46,7 +63,7 @@ After Flyway has run:
 ./setup.sh grants
 ```
 
-Optional overrides: `APP_DB` (default `simplemultitenancy`), `PG_MIGRATOR_ROLE` (default `simpleapp_migrator`), `PG_RUNTIME_ROLE` (default `simpleapp_runtime`).
+Optional overrides: `APP_DB` (default `simplemultitenancy`), `PG_MIGRATOR_ROLE` (default `appuser_migrator`), `PG_RUNTIME_ROLE` (default `appuser_runtime`).
 
 Managed services (for example RDS) do not give the admin login superuser rights. Use the provider's admin role and check it can create roles and databases.
 

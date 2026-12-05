@@ -18,8 +18,8 @@
 #   PG_MIGRATOR_PASSWORD   required for init
 #   PG_RUNTIME_PASSWORD    required for init
 #   APP_DB                 default: POSTGRES_DB or simplemultitenancy
-#   PG_MIGRATOR_ROLE       default: simpleapp_migrator
-#   PG_RUNTIME_ROLE        default: simpleapp_runtime
+#   PG_MIGRATOR_ROLE       default: appuser_migrator
+#   PG_RUNTIME_ROLE        default: appuser_runtime
 #   SQL_DIR                default: this script's folder
 #
 # Note: passwords passed as psql variables are visible to other users via `ps` while psql runs.
@@ -37,8 +37,8 @@ if [[ -z "${PGUSER:-}" && -n "${POSTGRES_USER:-}" ]]; then
 fi
 
 APP_DB="${APP_DB:-${POSTGRES_DB:-simplemultitenancy}}"
-MIGRATOR_ROLE="${PG_MIGRATOR_ROLE:-simpleapp_migrator}"
-RUNTIME_ROLE="${PG_RUNTIME_ROLE:-simpleapp_runtime}"
+MIGRATOR_ROLE="${PG_MIGRATOR_ROLE:-appuser_migrator}"
+RUNTIME_ROLE="${PG_RUNTIME_ROLE:-appuser_runtime}"
 
 PSQL_OPTS=(-X -q -v ON_ERROR_STOP=1)
 VARS=(

@@ -34,6 +34,7 @@ An **appspace slug** is the URL-safe, unique name for an appspace (used as a sub
 - Later phases renumbered (old phases 2 to 6 are now 3 to 7). Cross-references are updated.
 - Function renamed: `resolve_appspace` → `func_resolve_appspace`.
 - New section "Session and permissions integration (proposals)" added before the open items.
+- Phase 2 implemented (database side): registry migration, grants, provisioning script, verify checks.
 
 ## Outcome of this phase
 
@@ -46,11 +47,10 @@ Delivered:
 - Tested in `postgres:17`: init, re-run with rotated passwords, Flyway migrations applied as the migrator, and
   runtime privileges (DML allowed, DDL and `flyway_schema_history` denied).
 
-Not delivered yet (see the phases below): the appspace registry, RLS policies, `appspace_id` columns, EclipseLink
-listener, entity changes, application datasource split, and docker-compose wiring.
+Not delivered yet (see the phases below): RLS policies, `appspace_id` columns, EclipseLink listener, entity
+changes, application datasource split, and docker-compose wiring.
 
-Note: the scripts and `webapp/db/postgres/README.md` still use the previous role names (`simpleapp_*`). They
-must be renamed to `appuser_*` in phase 2 (see below).
+The scripts and README use the `appuser_*` role names (renamed in phase 2).
 
 ## Current state (baseline)
 
@@ -88,10 +88,31 @@ The migrator is the table owner. Owners bypass RLS unless `FORCE ROW LEVEL SECUR
 
 Run order: `init` before Flyway, `grants` after Flyway (needed for `public.sequence` and for existing objects).
 
-### Phase 2: appspace registry (Flyway migration and access rules)
+### Phase 2: appspace registry (done)
 
 The registry is the directory of appspaces. It holds the UUID, display name, description and slug for each
 appspace. It is not itself an appspace-scoped table, so it is not covered by the RLS policy in phase 3.
+
+Delivered:
+- Role rename applied to the scripts and README (step 1).
+- Migration `V2026.12.05.10.00__create_table_appspace_registry.sql`: table, seed row, `func_resolve_appspace`,
+  and `REVOKE ALL FROM PUBLIC` on the function (steps 2, 3, 4 DB rules, 6).
+- `03-grants.sql` step 7: revokes all table and identity-sequence access on the registry from the runtime role,
+  and grants `EXECUTE` on the function (step 7). Runs after the default-privilege and existing-object grants.
+- `appspace-provision.sql` (step 8): run as the migrator. Refuses reserved slugs in SQL, so the reserved list is
+  kept in two places (here and in the application). Default status `PENDING`.
+- `04-verify.sql`: registry privilege checks.
+
+Deviations and decisions:
+- `func_resolve_appspace` returns a row whatever the status. The application decides what `PENDING`,
+  `SUSPENDED` and `ARCHIVED` mean (step 5 and open items). The step 5 wording, "does not resolve", is not
+  enforced in SQL.
+- The application-side reserved-slug list and the resolver in Java are not written yet. Phase 2 covers the
+  database side only.
+- Tested in `postgres:17`: init on an empty database; migrations applied as the migrator; grants run twice;
+  runtime role gets `permission denied` on the registry and its sequence, and resolves `acme` through the
+  function; provisioning accepts `acme` and `beta`, refuses `admin` (reserved), `Acme_X` (CHECK) and a duplicate
+  slug (unique). Test container removed.
 
 1. Rename the roles in `01-roles.sql`, `03-grants.sql`, `setup.sh`, `webapp/db/postgres/README.md` and
    `.env.example` (`appuser_migrator`, `appuser_runtime`).
