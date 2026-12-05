@@ -1,4 +1,4 @@
-package domainapp.webapp.custom.spike;
+package domainapp.webapp.custom.auth;
 
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
@@ -8,10 +8,10 @@ import org.apache.causeway.viewer.restfulobjects.viewer.webmodule.auth.Authentic
 import org.apache.causeway.viewer.restfulobjects.viewer.webmodule.auth.AuthenticationStrategyBasicAuth;
 
 /**
- * SPIKE ONLY. Bridges the verified identity from {@link SpikeBearerFilter} into Causeway's authentication manager.
+ * PILOT STUB. Bridges the verified identity from {@link BearerTokenFilter} into Causeway's authentication manager.
  * Basic auth is delegated unchanged so both paths can be compared.
  */
-public class SpikeBearerAuthenticationStrategy extends AuthenticationStrategyAbstract {
+public class BearerTokenAuthenticationStrategy extends AuthenticationStrategyAbstract {
 
     private final AuthenticationStrategyBasicAuth basicAuth = new AuthenticationStrategyBasicAuth();
 
@@ -20,10 +20,10 @@ public class SpikeBearerAuthenticationStrategy extends AuthenticationStrategyAbs
             final HttpServletRequest httpServletRequest,
             final HttpServletResponse httpServletResponse) {
 
-        var verifiedUser = httpServletRequest.getAttribute(SpikeBearerFilter.VERIFIED_USER_ATTR);
+        var verifiedUser = httpServletRequest.getAttribute(BearerTokenFilter.VERIFIED_USER_ATTR);
         if (verifiedUser instanceof String name) {
             return getAuthenticationManager(httpServletRequest)
-                    .authenticate(new SpikeAuthenticationRequest(name));
+                    .authenticate(new BearerAuthenticationRequest(name));
         }
         return basicAuth.lookupValid(httpServletRequest, httpServletResponse);
     }

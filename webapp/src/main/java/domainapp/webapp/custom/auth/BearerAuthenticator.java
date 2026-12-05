@@ -1,4 +1,4 @@
-package domainapp.webapp.custom.spike;
+package domainapp.webapp.custom.auth;
 
 import java.util.stream.Stream;
 
@@ -10,14 +10,14 @@ import org.apache.causeway.core.security.authentication.AuthenticationRequest;
 import org.apache.causeway.core.security.authentication.Authenticator;
 
 /**
- * SPIKE ONLY. Accepts only {@link SpikeAuthenticationRequest}, which is produced solely by the strategy.
+ * PILOT STUB. Accepts only {@link BearerAuthenticationRequest}, which is produced solely by the strategy.
  */
 @Component
-class SpikeAuthenticator implements Authenticator {
+class BearerAuthenticator implements Authenticator {
 
     @Override
     public boolean canAuthenticate(final Class<? extends AuthenticationRequest> authenticationRequestClass) {
-        return SpikeAuthenticationRequest.class.isAssignableFrom(authenticationRequestClass);
+        return BearerAuthenticationRequest.class.isAssignableFrom(authenticationRequestClass);
     }
 
     @Override

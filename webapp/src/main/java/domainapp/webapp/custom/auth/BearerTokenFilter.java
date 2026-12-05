@@ -1,4 +1,4 @@
-package domainapp.webapp.custom.spike;
+package domainapp.webapp.custom.auth;
 
 import java.io.IOException;
 
@@ -15,13 +15,13 @@ import org.springframework.core.annotation.Order;
 import org.springframework.stereotype.Component;
 
 /**
- * SPIKE ONLY. Verifies a bearer token ahead of Causeway and publishes the verified user name as a request attribute.
+ * PILOT STUB. Verifies a bearer token ahead of Causeway and publishes the verified user name as a request attribute.
  */
 @Component
 @Order(Ordered.HIGHEST_PRECEDENCE)
-public class SpikeBearerFilter implements Filter {
+public class BearerTokenFilter implements Filter {
 
-    public static final String VERIFIED_USER_ATTR = "spike.verifiedUser";
+    public static final String VERIFIED_USER_ATTR = "auth.verifiedUser";
 
     @Override
     public void doFilter(final ServletRequest request, final ServletResponse response, final FilterChain chain)
@@ -32,9 +32,9 @@ public class SpikeBearerFilter implements Filter {
         var authorization = httpRequest.getHeader("Authorization");
         if (httpRequest.getRequestURI().contains("/restful/")
                 && authorization != null && authorization.startsWith("Bearer ")) {
-            var user = SpikeTokenVerifier.verify(authorization.substring("Bearer ".length()).trim());
+            var user = PilotTokenVerifier.verify(authorization.substring("Bearer ".length()).trim());
             if (user == null) {
-                httpResponse.sendError(401, "spike: invalid bearer token");
+                httpResponse.sendError(401, "invalid bearer token");
                 return;
             }
             httpRequest.setAttribute(VERIFIED_USER_ATTR, user);

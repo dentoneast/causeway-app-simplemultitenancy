@@ -1,13 +1,13 @@
-package domainapp.webapp.custom.spike;
+package domainapp.webapp.custom.auth;
 
 import java.util.stream.Stream;
 
 import org.apache.causeway.core.security.authentication.AuthenticationRequest;
 
 /**
- * SPIKE ONLY. Pre-verified identity; carries no password.
+ * PILOT STUB. Pre-verified identity; carries no password.
  */
-record SpikeAuthenticationRequest(String name) implements AuthenticationRequest {
+record BearerAuthenticationRequest(String name) implements AuthenticationRequest {
 
     @Override
     public String getName() {
