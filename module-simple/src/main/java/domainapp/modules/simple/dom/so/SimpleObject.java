@@ -3,6 +3,7 @@ package domainapp.modules.simple.dom.so;
 import java.time.LocalTime;
 import java.time.ZoneOffset;
 import java.util.Comparator;
+import java.util.UUID;
 
 import jakarta.inject.Inject;
 import jakarta.inject.Named;
@@ -17,6 +18,7 @@ import jakarta.persistence.GenerationType;
 import jakarta.persistence.Id;
 import jakarta.persistence.NamedQueries;
 import jakarta.persistence.NamedQuery;
+import jakarta.persistence.PrePersist;
 import jakarta.persistence.Table;
 import jakarta.persistence.Transient;
 import jakarta.persistence.UniqueConstraint;
@@ -104,6 +106,23 @@ public class SimpleObject implements Comparable<SimpleObject>, CalendarEventable
     @PropertyLayout(fieldSetId = "metadata", sequence = "999")
     @Getter @Setter
     private long version;
+
+    /**
+     * Interim: every new object is written to the default appspace (seeded in the PostgreSQL registry).
+     * Phase 5 replaces this with the appspace of the current request.
+     * No public getter, so Causeway does not expose this as a domain property.
+     */
+    static final UUID DEFAULT_APPSPACE_ID = UUID.fromString("00000000-0000-0000-0000-000000000001");
+
+    @Column(name = "appspace_id", nullable = false, updatable = false)
+    private UUID appspaceId;
+
+    @PrePersist
+    void defaultAppspaceIfUnset() {
+        if (appspaceId == null) {
+            appspaceId = DEFAULT_APPSPACE_ID;
+        }
+    }
 
     public static SimpleObject withName(final String name) {
         val simpleObject = new SimpleObject();
