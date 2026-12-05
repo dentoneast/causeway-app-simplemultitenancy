@@ -63,6 +63,8 @@ An **appspace slug** is the URL-safe, unique name for an appspace (used as a sub
 - Tenancy storage model analysed (shared schema with RLS, schema per appspace, database per appspace). Shared schema
   kept as default; the other two are recorded as options, not implemented. Checked: `SimpleObject` hard-codes its
   schema via `@Table(schema = SimpleModule.SCHEMA)`.
+- Dynamic schema selection analysed (no code changes). Options: `search_path` per transaction, EclipseLink schema
+  discriminator (needs a spike), or static persistence units (rejected). Recorded in the tenancy section.
 
 ## Outcome of this phase
 
@@ -624,16 +626,60 @@ become a multi-database problem. Each database adds fixed PostgreSQL overhead.
 - Do not implement the schema or database options until a customer requires one. Before then, measure the expected
   number of appspaces, data volume per appspace and the largest tenant.
 
+### Making the schema dynamic (analysis, not decided)
+
+Question: can code changes select the schema per appspace at runtime? Yes, but not with the current code. This
+analysis made no code changes.
+
+What pins the schema today:
+- `SimpleObject` uses `@Table(schema = SimpleModule.SCHEMA)`. Annotation values are compile-time constants, so an
+  annotation cannot choose a schema per request. `SimpleModule.SCHEMA` is `"simple"`.
+- Every Flyway migration under `db/migration/POSTGRESQL` hard-codes the `simple.` qualifier.
+- Causeway runs one persistence unit with one EclipseLink session, so there is one schema mapping for the whole
+  application.
+- The Causeway schemas (`causewayExt*`) have fixed names created by migration. They stay shared under every option.
+
+Options:
+
+1. **`search_path` per transaction (smallest change).** Remove `schema=` from the entity annotations. At the start of
+   each transaction, run `SET LOCAL search_path = <appspace schema>, causewayExt...`. `SET LOCAL` ends with the
+   transaction, so it is safe with pooled connections. The same transaction hook that sets `app.current_appspace` for
+   RLS (phase 5) can set both values. Failure mode: a query issued outside the hook runs against whatever
+   `search_path` the connection has, so the hook must be mandatory. The schema name must come from the registry, never
+   from the request.
+2. **EclipseLink schema discriminator.** EclipseLink can resolve table qualifiers from a tenant property on each
+   session or `EntityManager`. This keeps the entities qualified and leaves naming to EclipseLink. It is not verified
+   for the EclipseLink version that Causeway 3.6 ships, so it needs a spike. Causeway would have to set the tenant
+   property on each `EntityManager` it opens for a transaction, which is a framework-level change.
+3. **One persistence unit per schema.** Rejected. It is static and only works for a small, fixed set of schemas.
+
+Effects on the rest of the design:
+- **Migrations:** Flyway would run once per appspace schema (a loop over the registry). The schema creation script and
+  the table migrations become per-schema.
+- **Grants:** `03-grants.sql` and the default privileges would apply per schema.
+- **RLS:** redundant inside a per-appspace schema, but cheap defence in depth. Keep it.
+- **Registry and resolver:** `simple.appspace_registry` and `simple.func_resolve_appspace` stay in the shared schema.
+  The registry would record each appspace's schema name. That name becomes an SQL identifier, so it must be validated
+  against an allow-list pattern before use.
+- **Provisioning:** `appspace-provision.sql` would also create the schema and run its migrations.
+
+Recommendation: option 1 is the practical route, because it reuses the per-transaction hook that RLS already needs.
+Confirm option 2 with a spike before choosing it. Any dynamic schema work belongs to the schema-per-appspace option,
+which stays off until a customer requires it.
+
 ### Decisions this creates
 
 - Confirm the shared schema as the default (open items).
 - Decide whether `storage_kind` is added to the registry now or at the first migration needing it.
 - If a per-database option is ever needed, the `@Table` schema constant and the single `DataSource` are the two
   places to change first. Check both before estimating.
+- Dynamic schema: choose `search_path` per transaction (option 1) or run the EclipseLink spike (option 2) before any
+  schema-per-appspace work starts.
 
 ## Open items
 
 - Tenancy storage model: confirm the shared schema and RLS as default (analysis section above).
+- Dynamic schema: spike the EclipseLink schema discriminator against the Causeway 3.6 version before choosing it.
 - Appspace source: confirm the scoped access token as default and the path option for multi-appspace views (phase 4).
 - Endpoint prefix: `/api/v1/appspaces/...` is in use. Confirm before the exchange endpoint is implemented.
 - Membership model: `ATPATH` option (c) is recommended (phase 4B decisions). Confirm before implementation (identity section, step 12).
