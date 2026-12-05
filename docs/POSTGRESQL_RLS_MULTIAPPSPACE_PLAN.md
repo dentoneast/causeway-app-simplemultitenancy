@@ -35,6 +35,8 @@ An **appspace slug** is the URL-safe, unique name for an appspace (used as a sub
 - Function renamed: `resolve_appspace` → `func_resolve_appspace`.
 - New section "Session and permissions integration (proposals)" added before the open items.
 - Phase 2 implemented (database side): registry migration, grants, provisioning script, verify checks.
+- Phase 3 implemented: migration `V2026.12.05.10.05__add_appspace_rls_simple_SimpleObject.sql` (column, backfill,
+  foreign key, keys, RLS policy). Tested in `postgres:17`.
 
 ## Outcome of this phase
 
@@ -47,8 +49,10 @@ Delivered:
 - Tested in `postgres:17`: init, re-run with rotated passwords, Flyway migrations applied as the migrator, and
   runtime privileges (DML allowed, DDL and `flyway_schema_history` denied).
 
-Not delivered yet (see the phases below): RLS policies, `appspace_id` columns, EclipseLink listener, entity
-changes, application datasource split, and docker-compose wiring.
+Delivered in phases 2 and 3: the appspace registry and the RLS policy on `simple.simpleobject`.
+
+Not delivered yet (see the phases below): EclipseLink listener, entity changes, application datasource split,
+and docker-compose wiring.
 
 The scripts and README use the `appuser_*` role names (renamed in phase 2).
 
@@ -188,10 +192,32 @@ REVOKE ALL ON FUNCTION simple.func_resolve_appspace(text) FROM PUBLIC;
 9. Foreign key: every appspace-scoped table in phase 3 references `simple.appspace_registry (appspace_id)` with
    `ON DELETE RESTRICT`. This means no row can point at an unknown appspace.
 
-### Phase 3: schema and RLS (Flyway migration)
+### Phase 3: schema and RLS (Flyway migration) (done)
 
-Add a new migration in `db/migration/POSTGRESQL/`, for example `V<date>__appspace_rls.sql`. It runs as the migrator.
-It must run after the phase 2 migration.
+Migration `V2026.12.05.10.05__add_appspace_rls_simple_SimpleObject.sql` in `db/migration/POSTGRESQL/`, run as the
+migrator after the phase 2 migration. The steps run in this order: the backfill must happen before `FORCE`, because
+the policy applies only to `appuser_runtime`, so the migrator would see no rows once `FORCE` is set.
+
+Delivered:
+- Column `appspace_id UUID`, no default, so a missing appspace fails rather than using the default appspace.
+- Backfill with the phase 2 default UUID, then `NOT NULL`, then foreign key `simpleobject_appspace_fk` to the
+  registry, `ON DELETE RESTRICT`.
+- Keys: primary key `(appspace_id, id)` and unique `(appspace_id, name)`, replacing the single-column primary key
+  and the `name` unique constraint. These also serve as the `appspace_id`-leading indexes. The plan's example
+  `(appspace_id, created_at)` is not used because `simple.SimpleObject` has no `created_at` column.
+- `ENABLE` and `FORCE ROW LEVEL SECURITY`, and the fail-closed `appspace_isolation_policy`.
+
+Tested in `postgres:17` with a pre-existing row (backfilled to the default appspace): runtime sees no rows without
+the setting; the default appspace sees the backfilled row; cross-appspace insert and update are refused; the same
+name is allowed in two appspaces and refused inside one; an unknown appspace is refused by the foreign key; a setting
+from a committed transaction does not leak to the next transaction; the registry stays unreadable to the runtime role
+and deleting the default appspace is refused. Flyway itself was not run: the migrations were applied with `psql`
+in filename order.
+
+Consequence: the migrator sees zero rows in `simple.simpleobject` (no policy applies to it). Data migrations must
+set `app.current_appspace` before touching appspace tables, or use a documented bypass (open item).
+
+Original steps (kept for reference):
 
 1. Add `appspace_id UUID` to each application table (starting with `simple.SimpleObject`).
 2. Backfill existing rows with the default appspace UUID from phase 2, then set `NOT NULL`. Add the foreign key
