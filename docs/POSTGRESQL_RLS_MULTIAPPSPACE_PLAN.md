@@ -34,9 +34,16 @@ An **appspace slug** is the URL-safe, unique name for an appspace (used as a sub
 - Later phases renumbered (old phases 2 to 6 are now 3 to 7). Cross-references are updated.
 - Function renamed: `resolve_appspace` → `func_resolve_appspace`.
 - New section "Session and permissions integration (proposals)" added before the open items.
+- Phase 4 and the session section rewritten for separate REST clients (web, iOS, Android): scoped access token
+  per appspace via an exchange endpoint, path option for multi-appspace views, header option rejected. The section
+  is renamed "Identity and token integration (proposals)".
 - Phase 2 implemented (database side): registry migration, grants, provisioning script, verify checks.
 - Phase 3 implemented: migration `V2026.12.05.10.05__add_appspace_rls_simple_SimpleObject.sql` (column, backfill,
   foreign key, keys, RLS policy). Tested in `postgres:17`.
+- Phase 4B added: Causeway integration for the token design, and an internal Admin UI plan (proposals, not
+  implemented). Decisions recorded: `ATPATH` option (c); Wicket disabled for client deployments and used only for the
+  Admin UI; Basic auth disabled for client deployments; local Secman identity for a pilot; no cross-appspace operator
+  view by default.
 
 ## Outcome of this phase
 
@@ -245,30 +252,177 @@ Notes:
   `app.current_appspace` themselves or run with a documented bypass.
 - The `flyway_schema_history` table is never granted to the runtime role.
 
-### Phase 4: appspace source (decision needed)
+### Phase 4: appspace source (recommended, decision needed)
 
-Options for where the current appspace comes from. Recommendation to be agreed before implementation.
+The clients are separate web, iOS and Android apps that call a REST API. Each request carries a bearer access
+token. The presentation layer does not share server-side sessions.
 
-| Option | How it works | Pros | Cons |
-|---|---|---|---|
-| A. Request header | A servlet filter reads an `X-Appspace-Id` header and stores it in a ThreadLocal or `ScopedValue`. | Simple, quick to test. | Trusts the client. Only acceptable behind an authenticating gateway. |
-| B. Authenticated principal mapping | Map the logged-in user to one or more appspaces (for example via `ApplicationUser` or a new `user_appspace` table that references the registry). | Server-side, cannot be spoofed by the client. | Needs a user-to-appspace mapping. Causeway `ATPATH` could be reused or replaced. |
-| C. Token claim | Read an `appspace` claim (UUID or slug) from a signed JWT or OIDC token. | Standard, works with external identity providers. | Needs token issuing and validation to be set up. |
-| D. Per-appspace database role | Use `SET ROLE` or a per-appspace login so RLS and grants separate appspaces. | Strongest isolation, enforced without the app setting a variable. | Many roles and pool configurations. Harder to manage. |
-| E. Per-appspace datasource or schema | One pool or schema per appspace. | Strongest isolation, simplest reasoning. | Operationally heavy and does not scale to many appspaces. |
+**Recommended: scoped access token (default).** The appspace is part of the token, not a per-request selector.
 
-With the registry in place, the request's appspace is resolved in two steps:
+1. The user signs in through the identity provider (OIDC, authorization code with PKCE). The token lists the
+   user's memberships, or carries no appspace at all.
+2. To work in an appspace, the client calls the exchange endpoint, for example
+   `POST /v1/appspaces/{slug}/token` (token exchange, RFC 8693). The server resolves the slug with
+   `simple.func_resolve_appspace`, checks membership, refuses `SUSPENDED`, `ARCHIVED` and non-`ACTIVE` appspaces,
+   and returns a short-lived token with one `appspace_id` claim holding the verified UUID.
+3. Every API request uses that token. The server verifies the signature, checks the claim against the membership
+   table (see Identity and token integration, step 4), and passes the UUID to the phase 5 hook.
+4. Switching appspace means calling the exchange again. A client working in several appspaces holds one token per
+   appspace.
 
-1. The source gives a slug (from the subdomain or path) or a UUID (from a token or header).
-2. A slug is resolved to a UUID with `simple.func_resolve_appspace` (phase 2). `SUSPENDED` and `ARCHIVED` are refused
-   before any data access.
+Why this option: one appspace per token leaves no conflicting selectors, so there is no header-versus-claim rule to
+define. RLS receives one verified UUID. Mobile apps and SPAs need no special handling for the appspace. Deep links
+do not carry authority.
 
-A combined option is worth considering, to be decided: the URL slug is a routing hint only, and it is accepted
-only if the authenticated principal (option B or C) is allowed to use that appspace. This avoids trusting the
-client-supplied value alone.
+**Alternative: explicit path segment with a membership token.** For example
+`/v1/appspaces/{slug}/simpleobjects`, with a token that lists the appspaces the user may use. The path is the
+selector and the token list is the authority. A path slug not in the list returns 403, and an unknown slug returns
+404. Use this only where one client view must show data across several appspaces, or where readable, cacheable
+URLs matter more than token simplicity. The exchange still resolves the slug through `func_resolve_appspace`.
 
-The phase 5 hook is the same for A, B and C: it reads the resolved appspace UUID from a single provider.
-Option D or E would change the phase 5 design.
+**Rejected for REST clients:**
+
+- **Custom request header (old option A).** A browser cannot send it on ordinary navigation, it triggers a CORS
+  preflight, and proxies may strip it. It is also client-chosen, so it needs a membership check on every request.
+  It is not used as the selector.
+- **Any selector with no membership check.** A client-supplied value must never be the authority.
+- **Per-appspace database role (D) or per-appspace datasource or schema (E).** Not needed for the chosen model.
+  Revisit only if a regulatory requirement demands separate credentials per appspace.
+
+**Option B (server-side session membership)** is kept only as the source of membership data. The membership table
+(Identity and token integration, step 2) feeds both the exchange endpoint and the per-request check. It is not a
+server-side session binding.
+
+**Option C (token claim)** is the mechanism used by the recommended option. The claim is the verified UUID, not a
+client-chosen slug.
+
+The phase 5 hook is the same for every option: it reads the verified appspace UUID from a single provider, which
+reads it from the validated token. Only the token-issuing side differs.
+
+Trade-offs to settle before implementation:
+
+- One token per appspace means more tokens for users in several appspaces. Each token is simpler and safer.
+- Membership is checked per request, or cached by a membership version claim. Per-request lookup is simpler and
+  fine at modest scale.
+
+### Phase 4B: Causeway integration (proposals, not implemented)
+
+Causeway 3.6 (checked against the local artifacts) has an `Authenticator` and `Authorizor` SPI in
+`causeway-core-security`. The webapp excludes `causeway-security-spring` and Shiro, and authenticates users from the
+Secman user store (passwords). The Restful Objects viewer offers only Basic auth and session strategies, with no
+bearer-token strategy. Secman's `ApplicationUser`, `ApplicationRole` and `ApplicationPermission` are global. The
+steps below connect the token design (phase 4 and the identity section) to Causeway without changing its authority.
+
+1. **Spike (before phase 5).** Confirm in the running webapp that:
+   - a servlet or Spring filter ahead of Causeway can read and verify a bearer token;
+   - a custom `Authenticator` can be registered without `causeway-security-spring`;
+   - `InteractionContextFactory` can open a Causeway interaction for a given `ApplicationUser` without a password.
+   Done when a test endpoint runs a query as a mapped user with the appspace UUID set.
+
+2. **Identity mapping.** The token `sub` maps to exactly one `ApplicationUser`, through a stable column (`username`, or
+   a new `external_subject` when an IdP is used). Users stay global. Appspace membership (identity section, step 3)
+   is what scopes them.
+
+3. **Token filter.** Verify the signature, issuer, audience, expiry, the `appspace_id` claim and the membership
+   version. Apply it to `/v1/appspaces/**` and to every Causeway endpoint that clients call. Deny unmapped paths by
+   default.
+
+4. **Causeway bridge (trust boundary).** After the filter verifies the token, it creates a pre-verified identity and
+   opens the Causeway interaction for the mapped user. The custom `Authenticator` accepts an identity only from the
+   filter. It never accepts a user name from a request parameter, header or body. The bridge class is package-private
+   to the filter, and a test checks that no other code path can call it. The filter sets the Causeway interaction and
+   the appspace provider together, and clears both in `finally`. Async work receives the user and the UUID explicitly.
+
+5. **Appspace-aware authorization.** A custom `Authorizor` allows an action only if both hold:
+   - the user has membership in the token's appspace (identity section, step 3);
+   - Secman's permission for the feature allows the action.
+   Appspace roles (identity section, step 7) are checked here. Secman roles stay global. Without this check, an admin
+   in appspace A would have the same Causeway permissions in appspace B.
+
+6. **Close the other paths.**
+   - **Restful Objects Basic auth:** disabled for client deployments. It is not used with the appspace token.
+   - **GraphQL:** routed through the same filter as the REST API.
+   - **Wicket:** not enabled in client deployments. It runs only as the internal Admin UI (below), which is the one place
+     where a server session binds an appspace.
+   - **Cookies:** API clients never send Wicket session cookies, and the REST API does not read them.
+
+7. **Connection and RLS.** The phase 5 hook reads the same verified UUID from the same provider as the filter. Test
+   the pooled-connection case (A then B) on both the REST and Restful Objects paths.
+
+8. **Tests.**
+   - A token for A cannot read B through the REST API, Restful Objects or GraphQL.
+   - Basic auth is refused once it is disabled.
+   - A Secman admin with no membership in B is refused in B.
+   - A membership removed mid-session is refused on the next request.
+   - Every path through the filter writes an audit row (identity section, step 8).
+   - The bridge cannot be reached from outside the filter.
+
+**Decisions recommended with this phase:** `ATPATH` option (c), keeping both and checking each, with the Authorizor
+in step 5 doing the appspace check. Basic auth disabled for client deployments. Local Secman passwords for a pilot,
+with an external IdP later (step 2 mapping makes that change local).
+
+#### Internal Admin UI (proposal)
+
+Purpose: platform staff inspect appspaces, manage memberships and perform provisioning actions. It is for internal
+operators only. It is not part of the client REST API and is never exposed to client deployments.
+
+**A. Placement and scope**
+
+1. Built-in Causeway Wicket UI, enabled only by the Spring profile `ADMIN_UI` (`application-ADMIN_UI.properties`).
+   Client deployments do not set this profile, so the pages do not exist there.
+2. Separate deployment: a compose service `admin` on an internal network, not published to the host or the public
+   ingress. Access is through VPN or an internal reverse proxy with network allow-listing.
+3. Restricted menus: only the admin pages (appspace list, memberships, audit view). Generic domain pages for application
+   entities are hidden unless an admin page needs them.
+
+**B. Authentication and session**
+
+1. Operators are Secman users with a platform role (for example `PLATFORM_OPERATOR`). This role is global and separate
+   from appspace roles. The admin app uses the same `Authenticator` and `Authorizor` as step 4 of the 4B section, with
+   the platform role check added.
+2. Login requires a password and, recommended, a TOTP second factor. Failed logins are rate-limited and lock the account
+   after a set number of attempts (values to be chosen).
+3. After login, the operator selects one working appspace from the registry. The selection sets
+   `app.current_appspace` for that session and writes an audit row. Switching appspaces is an explicit action that
+   repeats the selection and is audited. There is no cross-appspace view by default.
+4. Session cookies are `Secure`, `HttpOnly` and `SameSite=Strict`. Idle timeout about 15 minutes. The session ID is
+   regenerated at login and invalidated at logout.
+5. CSRF protection is enabled on every form. The spike (F, step 1 below) confirms that Wicket's CSRF prevention is active
+   for every action.
+
+**C. Authorization**
+
+- Platform pages require `PLATFORM_OPERATOR`.
+- Appspace-scoped actions (membership changes, status changes) also require an appspace admin membership in the
+  selected appspace (identity section, step 3). Platform role alone is not enough for data inside an appspace.
+- An operator who is not a member of appspace A cannot act inside A. A break-glass path is an open item.
+
+**D. Database role**
+
+- The admin app connects with its own role, `appuser_admin`, not `appuser_runtime`. It has `LOGIN NOSUPERUSER
+  NOBYPASSRLS`, the same DML grants as the runtime role on the application tables, and `EXECUTE` on a listing function
+  for registry names (for example `simple.func_list_appspaces()`, `SECURITY DEFINER`, restricted to this role).
+- Client deployments never receive `appuser_admin` credentials. The runtime role keeps no registry listing access.
+- Registry writes stay in the psql provisioning script (run as the migrator) until a UI write path is chosen.
+
+**E. Audit**
+
+Every admin login and failure, appspace selection, provisioning action, membership change and refused action is written
+to the append-only audit table (identity section, step 8). Each row records the operator, the action, the target
+appspace (UUID and slug), the client address, the result and the time.
+
+**F. Implementation steps (when approved)**
+
+1. Spike Wicket: confirm CSRF prevention, cookie flags, and that the profile hides the pages in client deployments.
+2. Add `application-ADMIN_UI.properties` with the Wicket and login settings.
+3. Add `appuser_admin` to `01-roles.sql` and the grants (`03-grants.sql`), and the listing function to the migration
+   folder. Verify with `04-verify.sql`.
+4. Implement the authorizer checks for platform and appspace roles.
+5. Restrict menus and pages to the admin set.
+6. Add a compose service `admin` on an internal network, with `appuser_admin` credentials.
+7. Tests: a request without CSRF token is refused; a non-operator is refused on admin pages; after selecting A, B's
+   rows are not visible; a selection, a refusal and a provisioning action each write an audit row; the admin routes
+   return 404 with the `ADMIN_UI` profile absent.
 
 ### Phase 5: EclipseLink hook and caching
 
@@ -325,60 +479,94 @@ Current `docker-compose.yml` still uses the admin login for the app and does not
 - Index use: `EXPLAIN` on a filtered query shows an index scan with `appspace_id` leading.
 - Regression: H2 default profile and the existing SQL Server profile are unchanged.
 
-## Session and permissions integration (proposals)
+## Identity and token integration (proposals)
 
-These steps connect the appspace to the user session and to permissions. None is decided yet. They build on
-phases 4 and 5.
+The presentation layer is separate web, iOS and Android clients that call a REST API. There are no server-side
+HTTP sessions for the appspace. Identity is carried by short-lived bearer tokens (phase 4). None of the steps
+below is decided yet. They build on phases 4 and 5.
 
-1. **Binding the appspace to the session.** At login, the server records the user's current appspace in the
-   HTTP session (or in the token claims for option C). Each request then reads the appspace from the session,
-   not from a client-supplied value, unless the combined routing-hint option is chosen (phase 4).
+1. **Token issuance and client storage.** Users sign in through an OIDC or OAuth2 provider using the authorization
+   code flow with PKCE. Access tokens last about 5 to 15 minutes. Refresh tokens rotate on each use. Clients keep
+   them as follows:
+   - iOS and Android: Keychain and Keystore for refresh tokens.
+   - Browser SPA: access token in memory only, never in `localStorage`. If tokens must stay out of the browser, use a
+     backend-for-frontend instead.
 
-2. **User-to-appspace membership.** Add `simple.appspace_membership` (`appspace_id` FK to the registry,
-   `user_id` referencing the Causeway user, `role`, `granted_at`, `granted_by`), with a unique key on
-   `(appspace_id, user_id)`. The membership table is registry data, so the runtime role reads it only through a
-   `SECURITY DEFINER` function, the same as the registry. Users with no membership are refused.
+2. **Appspace token exchange.** `POST /v1/appspaces/{slug}/token` resolves the slug with
+   `simple.func_resolve_appspace`, checks membership (step 3), refuses `SUSPENDED`, `ARCHIVED` and non-`ACTIVE`
+   appspaces, and returns an access token with the claim `appspace_id` (the verified UUID) and the membership
+   version (step 5). The exchange is the only place where a slug becomes a UUID. The audit row (step 8) is written
+   for every exchange, granted or refused.
 
-3. **Roles within an appspace.** Define a small set of appspace roles (for example `APPSPACE_ADMIN`,
+3. **User-to-appspace membership.** Add `simple.appspace_membership` (`appspace_id` FK to the registry,
+   `user_id` referencing the Causeway user, `role`, `membership_version`, `granted_at`, `granted_by`), with a unique
+   key on `(appspace_id, user_id)`. Runtime reads go through a `SECURITY DEFINER` function, as for the registry.
+   Users with no membership are refused at exchange.
+
+4. **Per-request check.** On each API request the server verifies the token signature, checks the `appspace_id`
+   claim against the membership table, and passes the UUID to the phase 5 hook. Use either a per-request lookup
+   (simplest, fine at modest scale) or a cache keyed by `(user_id, appspace_id, membership_version)`. Do not check
+   per query: RLS handles that.
+
+5. **Revocation.** Removing a membership or suspending an appspace must take effect within one access-token
+   lifetime (about 5 to 15 minutes), and immediately where the per-request lookup is used. Refresh-token rotation
+   stops a removed user from renewing. The membership version is checked on each request, so a changed version
+   forces a new exchange. Suspended appspaces are also refused at exchange time by `func_resolve_appspace`.
+
+6. **Switching appspaces.** The client calls the exchange endpoint for the target appspace and receives a new
+   token. Each token is scoped to one appspace. Switching never happens implicitly from a URL or a header alone.
+   The client discards the previous token's cached data.
+
+7. **Roles within an appspace.** Define a small set of appspace roles (for example `APPSPACE_ADMIN`,
    `APPSPACE_MEMBER`, `APPSPACE_VIEWER`). Causeway's own role and permission model (`ApplicationRole`,
-   `ApplicationPermission`) still decides what each action may do. The appspace role only decides which
-   appspace the user can act in. Keep the two separate to avoid duplicating rules.
+   `ApplicationPermission`) still decides what each action may do. The appspace role only decides which appspace
+   the user can act in. Keep the two separate to avoid duplicating rules. Roles may be placed in the token claims
+   if the client needs them for UI decisions, but the server always re-checks.
 
-4. **Where the check runs.** Check membership once, when the appspace is bound to the session, and again in the
-   phase 5 hook before `set_config` is called. Do not check per query. Each request then carries one verified
-   appspace UUID to the database.
+8. **Audit logging.** Record each token exchange (granted or refused), each refresh that fails because of
+   revocation, and each refused access (user, requested slug or UUID, appspace status, reason, timestamp). Store
+   it in an append-only table in a separate schema that the runtime role can insert into but not update or delete
+   from. This table is not under the RLS policy.
 
-5. **Switching appspaces.** A user who belongs to several appspaces switches through an explicit endpoint. The
-   server re-checks membership, updates the session, and clears any cached tenant state. Switching never
-   happens implicitly from a URL alone.
+9. **Enforcement point: app or database.** The app enforces identity and membership. RLS enforces that a query sees
+   only its own appspace. The database does not know users, so it cannot be the only check. The combined model is
+   the baseline. A later option is to pass the user ID into the session as `app.current_user` and use it in policies
+   for user-level rules, but only if a concrete need appears.
 
-6. **Session expiry and revocation.** Removing a membership or suspending an appspace must take effect on the
-   next request, not only at the next login. Options: a short session timeout, or a membership version stored in
-   the session and compared on each request.
+10. **CORS and transport.** The API must allow only the known web origins. No custom header is needed for the
+    appspace, so the CORS allow-list covers only `Authorization` and the content headers. Credentials are not sent
+    as cookies. Mobile apps are not subject to CORS. Proxies must not cache responses that differ by token.
 
-7. **Audit logging.** Record each login-time binding, each switch, and each refused access (user, requested
-   slug or UUID, appspace status, reason, timestamp). Store it in an append-only table in a separate schema the
-   runtime role can insert into but not update or delete from. This table is not under the RLS policy.
+11. **Causeway REST authentication (spike before phase 5).** Confirm how Causeway's security layer validates bearer
+    tokens for Restful Objects and the app's own endpoints. If it assumes server sessions, the integration is the
+    largest unknown and is a spike before phase 5.
 
-8. **Enforcement point: app or database.** The app enforces membership, and RLS enforces that a query can only
-   see its own appspace. The database does not know users, so it cannot be the only check. The combined model is
-   the baseline. A later option is to pass the user ID into the session as `app.current_user` and use it in
-   policies for user-level rules, but only if a concrete need appears.
+12. **Interaction with Causeway secman.** Causeway's `ApplicationUser` and `ApplicationTenancy` (`ATPATH`) are
+    a hierarchy, not an appspace. Options: (a) keep them as they are and map each appspace to one `ATPATH` root;
+    (b) replace `ATPATH` with membership; (c) keep both and check each. Option (a) is the least change, option
+    (b) the cleanest. Decide before phase 4 is implemented.
 
-9. **Interaction with Causeway secman.** Causeway's `ApplicationUser` and `ApplicationTenancy` (`ATPATH`) are
-   a hierarchy, not an appspace. Options: (a) keep them as they are and map each appspace to one `ATPATH` root;
-   (b) replace `ATPATH` with membership; (c) keep both and check each. Option (a) is the least change, option
-   (b) the cleanest. Decide before phase 4.
-
-10. **Tests.** Add tests for: a user with no membership is refused; a membership removed mid-session is refused on
-    the next request; a suspended appspace is refused for members; a user switching appspaces sees only the new
-    appspace's rows; and the audit row is written for a refused access.
+13. **Tests.** Add tests for: a user with no membership is refused at exchange; a membership removed mid-session is
+    refused on the next request or refresh; a suspended appspace is refused at exchange for members; a token for
+    appspace A is refused against appspace B's data; a switch returns only the new appspace's rows; a request with
+    a missing or foreign `Origin` is refused by CORS; and the audit row is written for a refused exchange.
 
 ## Open items
 
-- Appspace source: decide between options A to E (phase 4), and whether to use the combined routing-hint option.
-- Membership model: option (a), (b) or (c) for Causeway `ATPATH` (session section, step 9).
-- Session expiry and revocation: short timeout, or membership version per request (session section, step 6).
+- Appspace source: confirm the scoped access token as default and the path option for multi-appspace views (phase 4).
+- Membership model: `ATPATH` option (c) is recommended (phase 4B decisions). Confirm before implementation (identity section, step 12).
+- Identity source: local Secman passwords for a pilot, or an external IdP later (phase 4B, step 2).
+- Basic auth: confirm it is disabled for client deployments (phase 4B, step 6).
+- Wicket scope: confirm it is disabled in client deployments and used only for the Admin UI (phase 4B, step 6).
+- Bridge trust boundary: review the package-private `Authenticator` design (phase 4B, step 4).
+- Cross-appspace operators: default is no cross-appspace view. Confirm, or design a privileged role with a bypass policy.
+- Admin UI writes: whether provisioning and status changes go through the UI or stay in the psql script.
+- Admin UI database role: `appuser_admin` (proposed) versus reusing `appuser_runtime` with a listing function.
+- Admin UI break-glass: whether a time-limited, audited path into another appspace is needed, and who approves it.
+- Admin UI operator MFA and lockout values (phase 4B, Admin UI, section B).
+- Membership check: per-request lookup or cache by membership version (identity section, step 4).
+- Token lifetime and refresh policy: exact access-token lifetime and refresh-token rotation (identity section, steps 1 and 5).
+- Causeway REST authentication: confirm bearer-token support (identity section, step 11).
 - Default appspace seed: keep the fixed-UUID `default` row in production, or remove it after backfill.
 - Status semantics: confirm the meaning of `PENDING`, `ACTIVE`, `SUSPENDED` and `ARCHIVED` (phase 2, step 5).
 - Reserved slug list: confirm the list and where it lives (phase 2, step 4).
