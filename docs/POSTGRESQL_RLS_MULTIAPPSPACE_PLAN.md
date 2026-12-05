@@ -59,6 +59,10 @@ An **appspace slug** is the URL-safe, unique name for an appspace (used as a sub
   current baseline.
 - `webapp/Dockerfile` aligned to Java 17 (`maven:3.9-eclipse-temurin-17`, `eclipse-temurin:17-jre`), matching the
   build target. Not yet built with Docker.
+- Jib base image in `webapp/pom.xml` aligned to `eclipse-temurin:17-jdk-alpine`. Not yet built.
+- Tenancy storage model analysed (shared schema with RLS, schema per appspace, database per appspace). Shared schema
+  kept as default; the other two are recorded as options, not implemented. Checked: `SimpleObject` hard-codes its
+  schema via `@Table(schema = SimpleModule.SCHEMA)`.
 
 ## Outcome of this phase
 
@@ -570,8 +574,66 @@ below is decided yet. They build on phases 4 and 5.
     appspace A is refused against appspace B's data; a switch returns only the new appspace's rows; a request with
     a missing or foreign `Origin` is refused by CORS; and the audit row is written for a refused exchange.
 
+## Tenancy storage model (analysis, not decided)
+
+The current design is one shared database and one shared schema, with `appspace_id` on every application row and RLS
+as the enforcer. This section compares it with two alternatives so the choice is recorded. Nothing here is
+implemented.
+
+The identity design (phase 4 and the identity section) works the same under all three models. The token carries one
+verified `appspace_id`, and only the storage target behind it changes.
+
+### Options
+
+| Aspect | Shared DB, shared schema (current) | Shared DB, schema per appspace | Database per appspace |
+|---|---|---|---|
+| Isolation enforced by | RLS policy plus app context | Schema grants, `search_path` | Separate database and credentials |
+| Migrations | One Flyway run | One run per schema (loop over N) | One run per database (loop over N) |
+| Connections | One pool | One pool, routing per transaction | Routing `DataSource`, one pool per database |
+| Causeway and EclipseLink | No change beyond phase 5 | Single persistence unit assumes one schema; entity `@Table(schema = SimpleModule.SCHEMA)` must become dynamic | Largest change: one `DataSource` assumed |
+| Backup and restore one appspace | Filtered dump and restore | `pg_dump -n` per schema | Native per-database backup |
+| Cross-appspace reporting | Simple | Multi-schema queries | Multi-database; needs a federation layer |
+| Catalog and server overhead | Lowest | Grows with schema count | Highest (connections and memory per database) |
+| Failure mode | Missed context leaks data | Wrong `search_path` hits another schema | Wrong pool hits another database |
+| Fit | Many small appspaces | Medium count, per-tenant grants | Regulated or large appspaces, residency needs |
+
+### Comments
+
+**Shared database, shared schema (current).** Best default for many small appspaces. The composite key
+`(appspace_id, id)`, the registry foreign key and the fail-closed policy already exist. The weak point is that
+isolation depends on every query running in a context-setting transaction. A missed `set_config` or a table without a
+policy leaks data, so the phase 7 checks and a table inventory must run whenever a table is added.
+
+**Shared database, schema per appspace.** The data model already carries the tenant key, so the change is mostly
+mechanical in the database. The application side is not mechanical. `SimpleObject` uses
+`@Table(schema = SimpleModule.SCHEMA)`, a compile-time constant, so the schema cannot vary per appspace without
+reworking the metadata. Causeway's single persistence unit and EclipseLink's metadata and cache assume one schema.
+Thousands of schemas also slow catalog-heavy tooling. This is the most invasive option for the framework layer.
+
+**Database per appspace.** Gives the strongest isolation and independent backup, restore, upgrade and sizing. It needs
+a routing `DataSource` keyed by the verified `appspace_id`, one pool per database, and a provisioning service in
+place of `appspace-provision.sql`. Migrations and provisioning run across N databases. Cross-appspace operator views
+become a multi-database problem. Each database adds fixed PostgreSQL overhead.
+
+### Recommendation
+
+- Keep the shared schema with RLS as the default. It is what phases 2 to 7 build.
+- Record a storage target per appspace in `appspace_registry` (for example `storage_kind`: `SHARED`, `SCHEMA`,
+  `DATABASE`), defaulting to `SHARED`. This keeps a later move possible for a large or regulated appspace without
+  changing the identity model. Adding the column is a schema change and is not done now.
+- Do not implement the schema or database options until a customer requires one. Before then, measure the expected
+  number of appspaces, data volume per appspace and the largest tenant.
+
+### Decisions this creates
+
+- Confirm the shared schema as the default (open items).
+- Decide whether `storage_kind` is added to the registry now or at the first migration needing it.
+- If a per-database option is ever needed, the `@Table` schema constant and the single `DataSource` are the two
+  places to change first. Check both before estimating.
+
 ## Open items
 
+- Tenancy storage model: confirm the shared schema and RLS as default (analysis section above).
 - Appspace source: confirm the scoped access token as default and the path option for multi-appspace views (phase 4).
 - Endpoint prefix: `/api/v1/appspaces/...` is in use. Confirm before the exchange endpoint is implemented.
 - Membership model: `ATPATH` option (c) is recommended (phase 4B decisions). Confirm before implementation (identity section, step 12).
