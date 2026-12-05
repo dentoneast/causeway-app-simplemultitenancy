@@ -2,14 +2,14 @@
 #   docker build -f webapp/Dockerfile -t simpleapp-webapp .
 
 # ---- build stage ----
-FROM maven:3.9-eclipse-temurin-21 AS build
+FROM maven:3.9-eclipse-temurin-17 AS build
 WORKDIR /workspace
 COPY . .
 # -Dspring.profiles.active=POSTGRESQL activates the jdbc-postgresql Maven profile, which bundles the PostgreSQL driver
 RUN mvn -B -pl webapp -am -DskipTests -Dspring.profiles.active=POSTGRESQL clean package
 
 # ---- runtime stage ----
-FROM eclipse-temurin:21-jre
+FROM eclipse-temurin:17-jre
 WORKDIR /app
 COPY --from=build /workspace/webapp/target/*-exec.jar /app/app.jar
 ENV JAVA_OPTS="-Xmx512m"

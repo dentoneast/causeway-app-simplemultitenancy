@@ -57,8 +57,8 @@ An **appspace slug** is the URL-safe, unique name for an appspace (used as a sub
 - Git: `origin` is `https://github.com/dentoneast/causeway-app-simplemultitenancy.git`. Local `origin/main` exists
   at `bb3f8fd`. Later commits `4f18ac7` (artifact rename) and `bb3f8fd` (Java target downgraded to 17) are the
   current baseline.
-- Known mismatch: `webapp/Dockerfile` still builds and runs on JDK 21 (`maven:3.9-eclipse-temurin-21`,
-  `eclipse-temurin:21-jre`), while the build targets Java 17. See open items.
+- `webapp/Dockerfile` aligned to Java 17 (`maven:3.9-eclipse-temurin-17`, `eclipse-temurin:17-jre`), matching the
+  build target. Not yet built with Docker.
 
 ## Outcome of this phase
 
@@ -574,7 +574,6 @@ below is decided yet. They build on phases 4 and 5.
 
 - Appspace source: confirm the scoped access token as default and the path option for multi-appspace views (phase 4).
 - Endpoint prefix: `/api/v1/appspaces/...` is in use. Confirm before the exchange endpoint is implemented.
-- JDK version: `webapp/Dockerfile` uses JDK 21 while the build targets Java 17 (`bb3f8fd`). Align the image or the build.
 - Membership model: `ATPATH` option (c) is recommended (phase 4B decisions). Confirm before implementation (identity section, step 12).
 - Identity source: local Secman passwords for a pilot, or an external IdP later (phase 4B, step 2).
 - Basic auth: confirm it is disabled for client deployments (phase 4B, step 6).
