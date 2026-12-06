@@ -24,7 +24,7 @@ SELECT n.nspname AS schema,
        has_schema_privilege(:'runtime_role', n.nspname, 'USAGE') AS runtime_usage,
        has_schema_privilege(:'runtime_role', n.nspname, 'CREATE') AS runtime_create
 FROM pg_namespace n
-WHERE n.nspname IN ('public', 'simple', 'causewayextsecman', 'causewayextaudittrail',
+WHERE n.nspname IN ('public', 'simple', 'appspaces_control', 'causewayextsecman', 'causewayextaudittrail',
                     'causewayextcommandlog', 'causewayextexecutionlog',
                     'causewayextexecutionoutbox', 'causewayextsessionlog')
 ORDER BY n.nspname;
@@ -36,9 +36,9 @@ WHERE grantee = :'runtime_role'
 GROUP BY table_schema, table_name
 ORDER BY table_schema, table_name;
 
-\echo '--- appspace registry (runtime: no table access; EXECUTE on func_resolve_appspace only)'
-SELECT has_table_privilege(:'runtime_role', 'simple.appspace_registry', 'SELECT') AS registry_select,
-       has_table_privilege(:'runtime_role', 'simple.appspace_registry', 'INSERT') AS registry_insert,
-       has_table_privilege(:'runtime_role', 'simple.appspace_registry', 'UPDATE') AS registry_update,
-       has_table_privilege(:'runtime_role', 'simple.appspace_registry', 'DELETE') AS registry_delete,
-       has_function_privilege(:'runtime_role', 'simple.func_resolve_appspace(text)', 'EXECUTE') AS resolve_execute;
+\echo '--- appspace registry (runtime: no table access; EXECUTE on appspaces_control.func_resolve_appspace only)'
+SELECT has_table_privilege(:'runtime_role', 'appspaces_control.appspace_registry', 'SELECT') AS registry_select,
+       has_table_privilege(:'runtime_role', 'appspaces_control.appspace_registry', 'INSERT') AS registry_insert,
+       has_table_privilege(:'runtime_role', 'appspaces_control.appspace_registry', 'UPDATE') AS registry_update,
+       has_table_privilege(:'runtime_role', 'appspaces_control.appspace_registry', 'DELETE') AS registry_delete,
+       has_function_privilege(:'runtime_role', 'appspaces_control.func_resolve_appspace(text)', 'EXECUTE') AS resolve_execute;

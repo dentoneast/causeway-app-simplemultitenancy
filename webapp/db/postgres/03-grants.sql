@@ -69,19 +69,28 @@ SELECT format('GRANT SELECT, INSERT, UPDATE, DELETE ON TABLE public.sequence TO 
 WHERE to_regclass('public.sequence') IS NOT NULL
 \gexec
 
--- 7. Appspace registry (phase 2). Must run after steps 4 and 5, which would otherwise grant DML on it.
+-- 7. Appspace registry (phase 2, moved to schema appspaces_control by V2026.12.06.10.05).
+--    Must run after steps 4 and 5, which would otherwise grant DML on it.
 --    The runtime role has no direct access to the registry or its identity sequence. It resolves slugs
---    through simple.func_resolve_appspace only.
-SELECT format('REVOKE ALL ON TABLE simple.appspace_registry FROM %I', :'runtime_role')
-WHERE to_regclass('simple.appspace_registry') IS NOT NULL
+--    through appspaces_control.func_resolve_appspace only.
+SELECT format('ALTER SCHEMA appspaces_control OWNER TO %I', :'migrator_role')
+WHERE to_regnamespace('appspaces_control') IS NOT NULL
+\gexec
+
+SELECT format('GRANT USAGE ON SCHEMA appspaces_control TO %I', :'runtime_role')
+WHERE to_regnamespace('appspaces_control') IS NOT NULL
+\gexec
+
+SELECT format('REVOKE ALL ON TABLE appspaces_control.appspace_registry FROM %I', :'runtime_role')
+WHERE to_regclass('appspaces_control.appspace_registry') IS NOT NULL
 \gexec
 
 SELECT format('REVOKE ALL ON SEQUENCE %s FROM %I', seq, :'runtime_role')
-FROM (SELECT CASE WHEN to_regclass('simple.appspace_registry') IS NOT NULL
-                  THEN pg_get_serial_sequence('simple.appspace_registry', 'registry_id') END AS seq) s
+FROM (SELECT CASE WHEN to_regclass('appspaces_control.appspace_registry') IS NOT NULL
+                  THEN pg_get_serial_sequence('appspaces_control.appspace_registry', 'registry_id') END AS seq) s
 WHERE seq IS NOT NULL
 \gexec
 
-SELECT format('GRANT EXECUTE ON FUNCTION simple.func_resolve_appspace(text) TO %I', :'runtime_role')
-WHERE to_regprocedure('simple.func_resolve_appspace(text)') IS NOT NULL
+SELECT format('GRANT EXECUTE ON FUNCTION appspaces_control.func_resolve_appspace(text) TO %I', :'runtime_role')
+WHERE to_regprocedure('appspaces_control.func_resolve_appspace(text)') IS NOT NULL
 \gexec

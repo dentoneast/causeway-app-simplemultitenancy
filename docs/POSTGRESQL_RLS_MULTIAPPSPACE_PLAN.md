@@ -102,6 +102,14 @@ An **appspace slug** is the URL-safe, unique name for an appspace (used as a sub
 - Open items re-verified (6 Dec 2026): two items moved to "Resolved open items" (appspace source, Causeway bearer
   support). Role creation and rename verification stay open because the postgres volume predates the init fix and
   its init scripts were skipped. Basic auth and the endpoint prefix stay open (see "Resolved open items").
+- Registry moved to its own schema (6 Dec 2026, migration `V2026.12.06.10.05__move_appspace_registry_to_appspaces_control.sql`).
+  `appspace_registry` and `func_resolve_appspace` now live in `appspaces_control`, separate from tenant tables in `simple`.
+  Earlier phase text still says `simple.appspace_registry` and `simple.func_resolve_appspace`; read those as
+  `appspaces_control.appspace_registry` and `appspaces_control.func_resolve_appspace`. The scripts
+  (`03-grants.sql`, `04-verify.sql`, `appspace-provision.sql`, `db/postgres/README.md`) are updated.
+  Verified in a rolled-back transaction on the running database: the foreign key from `simple.simpleobject` follows the
+  table; the `default` row reads `ACTIVE` and `SHARED`; `appuser_runtime` resolves the slug and cannot read the table.
+  Not yet applied to a running app: the migration takes effect when the webapp is rebuilt and started.
 
 ## Outcome of this phase
 
@@ -804,8 +812,8 @@ Effects on the rest of the design:
   the table migrations become per-schema.
 - **Grants:** `03-grants.sql` and the default privileges would apply per schema.
 - **RLS:** redundant inside a per-appspace schema, but cheap defence in depth. Keep it.
-- **Registry and resolver:** `simple.appspace_registry` and `simple.func_resolve_appspace` stay in the shared schema.
-  The registry would record each appspace's schema name. That name becomes an SQL identifier, so it must be validated
+- **Registry and resolver:** `appspaces_control.appspace_registry` and `appspaces_control.func_resolve_appspace` sit in
+  their own schema, not in the tenant schema (see "Decisions this creates"). The registry would record each appspace's schema name. That name becomes an SQL identifier, so it must be validated
   against an allow-list pattern before use.
 - **Provisioning:** `appspace-provision.sql` would also create the schema and run its migrations.
 
@@ -815,8 +823,14 @@ which stays off until a customer requires it.
 
 ### Decisions this creates
 
-- Confirm the shared schema as the default (open items).
-- Decide whether `storage_kind` is added to the registry now or at the first migration needing it.
+- Shared schema with RLS as the default: confirmed (6 Dec 2026, see "Resolved open items").
+- `storage_kind` is added to the registry now, with default `SHARED` (6 Dec 2026, migration
+  `V2026.12.06.10.00__add_storage_kind_appspace_registry.sql`). Allowed values: `SHARED`, `SCHEMA`, `DATABASE`.
+  Only `SHARED` is used by the application.
+- Registry location: option 1, a separate schema in the same database, is the recommendation and is implemented (6 Dec 2026).
+  The schema is `appspaces_control`, which keeps control-plane data apart from the tenant tables in `simple`.
+  The migrator owns it. The runtime role has `USAGE` and `EXECUTE` on the resolve function only. Option 2 (a separate
+  database) is not chosen; it would need a second datasource, a second Flyway history and cross-database provisioning.
 - If a per-database option is ever needed, the `@Table` schema constant and the single `DataSource` are the two
   places to change first. Check both before estimating.
 - Dynamic schema: choose `search_path` per transaction (option 1) or run the EclipseLink spike (option 2) before any
@@ -824,7 +838,7 @@ which stays off until a customer requires it.
 
 ## Open items
 
-- Tenancy storage model: confirm the shared schema and RLS as default (analysis section above).
+- Schema per appspace or database per appspace: deferred. Not chosen until a customer requires one.
 - Dynamic schema: spike the EclipseLink schema discriminator against the Causeway 3.6 version before choosing it.
 - Endpoint prefix: `/api/v1/appspaces/...` is the chosen prefix (no collision found). It is not in code yet. Confirm before the exchange endpoint is implemented.
 - Membership model: `ATPATH` option (c) is the recommendation (phase 4B), not yet confirmed. Still to implement (identity section, step 12).
@@ -843,7 +857,6 @@ which stays off until a customer requires it.
 - Status semantics: confirm the meaning of `PENDING`, `ACTIVE`, `SUSPENDED` and `ARCHIVED` (phase 2, step 5).
 - Reserved slug list: confirm the list and where it lives (phase 2, step 4).
 - Slug routing: subdomain, path segment, or both (affects DNS and reverse-proxy setup).
-- Registry schema: keep `simple.appspace_registry`, or move registry tables to a dedicated `appspace` schema.
 - Provisioning interface: psql script for now; decide on UI or admin API later.
 - Whether Causeway system schemas need RLS.
 - Whether migrations need a documented bypass or a per-migration `set_config`.
@@ -855,11 +868,17 @@ Re-verified on 6 Dec 2026. These items are closed and kept here with the evidenc
 
 - Appspace source: closed in phase 4. The scoped access token is adopted, and the path option is kept for
   multi-appspace views (phase 4).
+- Registry schema location (6 Dec 2026): option 1 (separate schema, same database) is chosen and implemented as
+  `appspaces_control`. Evidence: the rolled-back transaction test described in the revision log. The "storage model"
+  and "registry" items above are the decisions this creates.
 - Causeway REST authentication (bearer-token support): closed by the running spike (phase 4B, step 1). A filter reads
   the bearer token ahead of Causeway, and a custom `AuthenticationRequest` authenticates it without a password. This
   covers Restful Objects only. GraphQL and the app's own endpoints are still tested under phase 4B, steps 6 and 8.
 - Rename verification on the running webapp: closed (6 Dec 2026). All checks in 4B step 1 matched on a fresh volume
   (`rename-verify_postgres-data`, created empty). The existing volume was not touched.
+- Tenancy storage model, shared database and shared schema with RLS as the default: confirmed (6 Dec 2026). Basis:
+  the recommendation in the tenancy section and the phase 2 to 7 build. Schema-per-appspace and database-per-appspace
+  are deferred. The `storage_kind` column is added (see the decisions section).
 - Role creation on a fresh database: closed. Compose init scripts (applied) were chosen over a guarded `CREATE ROLE`
   in a migration. Evidence (6 Dec 2026): volume `simplemultitenancy_postgres-data` was created at 00:09:55 UTC, and
   `appuser_migrator` and `appuser_runtime` exist. All seven migrations were recorded at 00:10:17 UTC, on the same

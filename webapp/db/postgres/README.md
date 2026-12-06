@@ -18,13 +18,13 @@ The scripts are idempotent and take passwords from the environment, so none are 
 | `03-grants.sql` | `simplemultitenancy` | Schemas, default privileges, runtime grants. Run before and after Flyway |
 | `04-verify.sql` | `simplemultitenancy` | Read-only check of roles, owners and privileges |
 | `setup.sh` | either | Runner for the above. Works on a standard server and in the Docker image |
-| `appspace-provision.sql` | `simplemultitenancy`, as the migrator | Registers a new appspace in `simple.appspace_registry`. Not run automatically |
+| `appspace-provision.sql` | `simplemultitenancy`, as the migrator | Registers a new appspace in `appspaces_control.appspace_registry`. Not run automatically |
 
 ## Appspace registry
 
-The registry (`simple.appspace_registry`) is created by a Flyway migration, which also seeds the `default` appspace (`00000000-0000-0000-0000-000000000001`). An appspace here is the same idea as a tenant.
+The registry (`appspaces_control.appspace_registry`) lives in its own schema, `appspaces_control`, separate from the tenant tables in `simple`. It is created by Flyway migrations (`V2026.12.05.10.00` created it in `simple`, and `V2026.12.06.10.05` moves it), which also seeds the `default` appspace (`00000000-0000-0000-0000-000000000001`). An appspace here is the same idea as a tenant.
 
-- The runtime role cannot read the registry table. It resolves a slug with `simple.func_resolve_appspace(slug)`, which returns the appspace UUID and status.
+- The runtime role cannot read the registry table. It has `USAGE` on `appspaces_control` and resolves a slug with `appspaces_control.func_resolve_appspace(slug)`, which returns the appspace UUID and status.
 - `03-grants.sql` revokes the default table grants on the registry, so the runtime role has no access to it. Re-run `grants` after each migration.
 - Provision an appspace as the migrator (the slug is checked against reserved names):
 

@@ -2,7 +2,7 @@
 --
 -- appspace-provision.sql
 --
--- Registers a new appspace in simple.appspace_registry. Run as the migrator role.
+-- Registers a new appspace in appspaces_control.appspace_registry. Run as the migrator role.
 --
 -- Required psql variables:
 --   slug            URL-safe name: lowercase letters, digits, hyphens; 1-63 chars; no leading/trailing hyphen
@@ -44,7 +44,7 @@ BEGIN
         RAISE EXCEPTION 'slug "%" is reserved', v_slug;
     END IF;
 
-    INSERT INTO simple.appspace_registry (appspace_id, slug, display_name, description, status)
+    INSERT INTO appspaces_control.appspace_registry (appspace_id, slug, display_name, description, status)
     VALUES (gen_random_uuid(),
             v_slug,
             current_setting('provision.display_name'),
