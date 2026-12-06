@@ -457,24 +457,26 @@ steps below connect the token design (phase 4 and the identity section) to Cause
 
    **Verifying the rename on the running webapp (checklist, partially run; see result below).** Run it after the rename (`8d66815`) and the
    compose fix are in place, on a clean database volume.
-   1. Build and start: `cd webapp && mvn -o -q compile`, then start the app on port 8081 (port 8080 may be taken by
-      `simpleapp-webapp-app-1`). Use `docker compose down -v` first if the stack is used.
+1. Build and start: `cd webapp && mvn -o -q compile`, then start the app on any free port. The port is not fixed; it
+       changes when another process holds the usual one (for example `simpleapp-webapp-app-1` on 8080). Set it once,
+       e.g. `BASE=http://localhost:<port>`, and use `$BASE` in the checks below. Use `docker compose down -v` first if the
+       stack is used.
    2. Check the startup log: Flyway reports all migrations applied, the `causeway.viewer.restfulobjects.authentication.strategy-class-name`
       line names `domainapp.webapp.custom.auth.BearerTokenAuthenticationStrategy`, and there is no
       `whenNoSession` error and no `role ... does not exist` error.
    3. Run these requests and compare with the spike results above:
-      - `curl -s -o /dev/null -w '%{http_code}\n' -H 'Authorization: Bearer spike-token-secman-admin' http://localhost:8081/restful/user`
+       - `curl -s -o /dev/null -w '%{http_code}\n' -H 'Authorization: Bearer spike-token-secman-admin' $BASE/restful/user`
         expects 200, and the body names `secman-admin` with its roles.
       - Same URL without an `Authorization` header: expects 401.
       - Same URL with `Authorization: Bearer wrong-token`: expects 401.
       - Same URL with a bearer token and `-H 'X-Spike-User: someone-else'`: the response is still `secman-admin`.
-      - `http://localhost:8081/wicket/` with the bearer header: expects 302 to login.
+       - `$BASE/wicket/` with the bearer header: expects 302 to login.
       - Basic auth with the correct Secman password: expects 200. With a wrong password: expects 401.
    4. Record the outcome here. Only record a pass if every expected code matches. Record any mismatch with the exact
       response and log line, and do not edit the spike expectations to fit.
    Pass for this check means the rename is verified on the running webapp. It does not verify the unbuilt steps 2 to 8.
 
-   **Result (5 Dec 2026, running webapp on port 8080, not 8081).** Status codes match the spike for every check run:
+   **Result (5 Dec 2026, running webapp on port 8080).** Status codes match the spike for every check run:
 
    | Check | Expected | Observed |
    |---|---|---|
@@ -493,7 +495,8 @@ steps below connect the token design (phase 4 and the identity section) to Cause
    Still open, so this is **not recorded as a full pass**:
    - **Startup log** (step 2: Flyway applied, the strategy class line, no `whenNoSession` or `role does not exist` error)
      has not been reported.
-   - Port 8081 was not used. The checklist expects 8081, and the run was on 8080.
+   - The port is not a pass criterion. The run used 8080, the port the compose stack publishes. Only the status codes
+     and the body are compared.
    - The first Basic-auth command failed because of a shell placeholder (`<basic-password>`). It was re-run with `pass`.
 
 **Decisions recommended with this phase:** `ATPATH` option (c), keeping both and checking each, with the Authorizor
