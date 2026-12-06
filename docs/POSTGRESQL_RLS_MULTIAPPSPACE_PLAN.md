@@ -485,13 +485,15 @@ steps below connect the token design (phase 4 and the identity section) to Cause
    | `/restful/user` with Basic `secman-admin:pass` | 200 | 200 |
    | `/restful/user` with Basic `secman-admin:wrong` | 401 | 401 |
 
-   Not verified as specified, so this is **not recorded as a full pass**:
-   - **Spoofed header with a bearer token:** the run sent `X-Spike-User: secman-admin` with no bearer token and got 401.
-     That shows the header alone grants nothing, but it is not the checklist check. The check still needs a bearer token
-     plus `X-Spike-User: someone-else`, with the body still naming `secman-admin`.
-   - **Body content** (the response names `secman-admin` and its roles) was not checked. Only status codes were recorded.
+   Spoofed-header check, run with a bearer token (6 Dec 2026, port 8080, the same instance):
+   `curl -H 'X-Spike-User: spoofed-user' -H 'Authorization: Bearer spike-token-secman-admin' http://localhost:8080/restful/user`
+   returned 200. The body has `"userName" : "secman-admin"` and the full `secman-admin` role list. The spoofed name did not
+   reach the identity. **Pass.**
+
+   Still open, so this is **not recorded as a full pass**:
    - **Startup log** (step 2: Flyway applied, the strategy class line, no `whenNoSession` or `role does not exist` error)
-     was not reported.
+     has not been reported.
+   - Port 8081 was not used. The checklist expects 8081, and the run was on 8080.
    - The first Basic-auth command failed because of a shell placeholder (`<basic-password>`). It was re-run with `pass`.
 
 **Decisions recommended with this phase:** `ATPATH` option (c), keeping both and checking each, with the Authorizor
