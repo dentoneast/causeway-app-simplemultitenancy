@@ -510,6 +510,24 @@ steps below connect the token design (phase 4 and the identity section) to Cause
      and the body are compared.
    - The first Basic-auth command failed because of a shell placeholder (`<basic-password>`). It was re-run with `pass`.
 
+   **Result on a clean volume (6 Dec 2026, port 8090).** Run as a separate compose project, `rename-verify`, with its own
+   volume `rename-verify_postgres-data` (created empty, not the existing `simplemultitenancy_postgres-data`, which was not
+   removed). Override file in `/tmp` set the app port to 8090, because 8080 and 8081 were in use.
+   | Check | Expected | Observed |
+   |---|---|---|
+   | `/restful/user` with `Bearer spike-token-secman-admin` | 200 | 200, body `secman-admin` with roles |
+   | `/restful/user` with no `Authorization` | 401 | 401 |
+   | `/restful/user` with `Bearer wrong-token` | 401 | 401 |
+   | Same with `X-Spike-User: someone-else` | `secman-admin` | `secman-admin` |
+   | `/wicket/` with the bearer header | 302 to login | 302 to `/wicket/signin` |
+   | `/restful/user` with Basic `secman-admin:pass` | 200 | 200 |
+   | `/restful/user` with Basic `secman-admin:wrong` | 401 | 401 |
+
+   Startup log: Flyway `Successfully applied 7 migrations to schema "public", now at version v2026.12.05.10.05`; strategy
+   line names `BearerTokenAuthenticationStrategy`; `whenNoSession`, `role ... does not exist`, `APPLICATION FAILED` and
+   `Schema migration failed`: 0 matches. `Tomcat started` present. The Flyway line `Schema history table ... does not exist
+   yet` is informational, not an error. **Rename verification on a clean volume: pass.**
+
 **Decisions recommended with this phase:** `ATPATH` option (c), keeping both and checking each, with the Authorizor
 in step 5 doing the appspace check. Basic auth disabled for client deployments. Local Secman passwords for a pilot,
 with an external IdP later (step 2 mapping makes that change local).
@@ -829,11 +847,6 @@ which stays off until a customer requires it.
 - Provisioning interface: psql script for now; decide on UI or admin API later.
 - Whether Causeway system schemas need RLS.
 - Whether migrations need a documented bypass or a per-migration `set_config`.
-- Role creation on a fresh database: compose init scripts (applied) versus a guarded `CREATE ROLE` in a migration (not
-  chosen). Still open: the compose init has not run on a clean volume (see re-verification below).
-- Rename verification on the running webapp: still pending the clean-volume startup (4B, step 1 checklist). The
-  status, spoofed-header and startup checks pass on the existing volume, but that does not satisfy the clean-volume
-  condition (see re-verification below).
 - The `SQLSERVER` profile is unchanged and is not covered by this plan.
 
 ## Resolved open items
@@ -845,13 +858,19 @@ Re-verified on 6 Dec 2026. These items are closed and kept here with the evidenc
 - Causeway REST authentication (bearer-token support): closed by the running spike (phase 4B, step 1). A filter reads
   the bearer token ahead of Causeway, and a custom `AuthenticationRequest` authenticates it without a password. This
   covers Restful Objects only. GraphQL and the app's own endpoints are still tested under phase 4B, steps 6 and 8.
+- Rename verification on the running webapp: closed (6 Dec 2026). All checks in 4B step 1 matched on a fresh volume
+  (`rename-verify_postgres-data`, created empty). The existing volume was not touched.
+- Role creation on a fresh database: closed. Compose init scripts (applied) were chosen over a guarded `CREATE ROLE`
+  in a migration. Evidence (6 Dec 2026): volume `simplemultitenancy_postgres-data` was created at 00:09:55 UTC, and
+  `appuser_migrator` and `appuser_runtime` exist. All seven migrations were recorded at 00:10:17 UTC, on the same
+  volume. Both roles are non-superuser and have `BYPASSRLS` off. The "Skipping initialization" log line is from the
+  08:15 restart, not the first start.
 
 Re-verification of still-open items (6 Dec 2026):
 
-- Clean-volume condition not met. `simpleapp-webapp_postgres-data` was created on 4 Dec 2026 (07:23 UTC), before the
-  compose init fix. The postgres log on 6 Dec says "PostgreSQL Database directory appears to contain a database;
-  Skipping initialization", so `db/postgres` init scripts have not run on this volume. Both the role-creation item and
-  the rename-verification item stay open until `docker compose down -v` followed by a fresh start is run and checked.
+- Clean-volume condition: met for rename verification, which was re-run on the fresh volume `rename-verify_postgres-data`
+  (see 4B step 1 result). The older `simpleapp-webapp_postgres-data` (4 Dec, before the compose init fix) was not
+  initialized and is not used by the current compose project.
 - Basic auth is still active. `BearerTokenAuthenticationStrategy` delegates to `AuthenticationStrategyBasicAuth`, and
   the 5 Dec check returned 200 for Basic with the correct password. The "disabled for client deployments" item stays open.
 - The `/api/v1/appspaces` prefix is not in the webapp source yet (no exchange endpoint). The prefix item stays open.
