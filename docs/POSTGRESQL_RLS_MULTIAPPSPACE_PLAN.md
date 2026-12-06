@@ -99,6 +99,10 @@ An **appspace slug** is the URL-safe, unique name for an appspace (used as a sub
   bearer 401, `/wicket/` 302, Basic 200 and 401). Not a full pass yet: the spoofed-header check needs a bearer token, and
   the body content and startup log were not checked. See the result under Phase 4B step 8.
 
+- Open items re-verified (6 Dec 2026): two items moved to "Resolved open items" (appspace source, Causeway bearer
+  support). Role creation and rename verification stay open because the postgres volume predates the init fix and
+  its init scripts were skipped. Basic auth and the endpoint prefix stay open (see "Resolved open items").
+
 ## Outcome of this phase
 
 Delivered:
@@ -804,9 +808,8 @@ which stays off until a customer requires it.
 
 - Tenancy storage model: confirm the shared schema and RLS as default (analysis section above).
 - Dynamic schema: spike the EclipseLink schema discriminator against the Causeway 3.6 version before choosing it.
-- Appspace source: closed in phase 4 (scoped access token adopted, path option kept for multi-appspace views).
-- Endpoint prefix: `/api/v1/appspaces/...` is in use. Confirm before the exchange endpoint is implemented.
-- Membership model: `ATPATH` option (c) adopted with phase 4. Still to implement (identity section, step 12).
+- Endpoint prefix: `/api/v1/appspaces/...` is the chosen prefix (no collision found). It is not in code yet. Confirm before the exchange endpoint is implemented.
+- Membership model: `ATPATH` option (c) is the recommendation (phase 4B), not yet confirmed. Still to implement (identity section, step 12).
 - Identity source: local Secman passwords for a pilot, or an external IdP later (phase 4B, step 2).
 - Basic auth: confirm it is disabled for client deployments (phase 4B, step 6).
 - Wicket scope: confirm it is disabled in client deployments and used only for the Admin UI (phase 4B, step 6).
@@ -818,7 +821,6 @@ which stays off until a customer requires it.
 - Admin UI operator MFA and lockout values (phase 4B, Admin UI, section B).
 - Membership check: per-request lookup or cache by membership version (identity section, step 4).
 - Token lifetime and refresh policy: exact access-token lifetime and refresh-token rotation (identity section, steps 1 and 5).
-- Causeway REST authentication: confirm bearer-token support (identity section, step 11).
 - Default appspace seed: keep the fixed-UUID `default` row in production, or remove it after backfill.
 - Status semantics: confirm the meaning of `PENDING`, `ACTIVE`, `SUSPENDED` and `ARCHIVED` (phase 2, step 5).
 - Reserved slug list: confirm the list and where it lives (phase 2, step 4).
@@ -828,6 +830,28 @@ which stays off until a customer requires it.
 - Whether Causeway system schemas need RLS.
 - Whether migrations need a documented bypass or a per-migration `set_config`.
 - Role creation on a fresh database: compose init scripts (applied) versus a guarded `CREATE ROLE` in a migration (not
-  chosen). Confirm after the clean-volume startup check (revision log).
-- Rename verification on the running webapp: pending the clean-volume startup (4B, step 1 checklist).
+  chosen). Still open: the compose init has not run on a clean volume (see re-verification below).
+- Rename verification on the running webapp: still pending the clean-volume startup (4B, step 1 checklist). The
+  status, spoofed-header and startup checks pass on the existing volume, but that does not satisfy the clean-volume
+  condition (see re-verification below).
 - The `SQLSERVER` profile is unchanged and is not covered by this plan.
+
+## Resolved open items
+
+Re-verified on 6 Dec 2026. These items are closed and kept here with the evidence.
+
+- Appspace source: closed in phase 4. The scoped access token is adopted, and the path option is kept for
+  multi-appspace views (phase 4).
+- Causeway REST authentication (bearer-token support): closed by the running spike (phase 4B, step 1). A filter reads
+  the bearer token ahead of Causeway, and a custom `AuthenticationRequest` authenticates it without a password. This
+  covers Restful Objects only. GraphQL and the app's own endpoints are still tested under phase 4B, steps 6 and 8.
+
+Re-verification of still-open items (6 Dec 2026):
+
+- Clean-volume condition not met. `simpleapp-webapp_postgres-data` was created on 4 Dec 2026 (07:23 UTC), before the
+  compose init fix. The postgres log on 6 Dec says "PostgreSQL Database directory appears to contain a database;
+  Skipping initialization", so `db/postgres` init scripts have not run on this volume. Both the role-creation item and
+  the rename-verification item stay open until `docker compose down -v` followed by a fresh start is run and checked.
+- Basic auth is still active. `BearerTokenAuthenticationStrategy` delegates to `AuthenticationStrategyBasicAuth`, and
+  the 5 Dec check returned 200 for Basic with the correct password. The "disabled for client deployments" item stays open.
+- The `/api/v1/appspaces` prefix is not in the webapp source yet (no exchange endpoint). The prefix item stays open.
