@@ -2,7 +2,7 @@
 # Run with:  docker compose up --build
 # Requires a .env file alongside this file (copy .env.example and set POSTGRES_PASSWORD).
 #
-name: simpleapp-webapp
+name: simplemultitenancy
 
 services:
 
@@ -12,8 +12,16 @@ services:
       POSTGRES_DB: simplemultitenancy
       POSTGRES_USER: ${POSTGRES_USER:-simpleapp}
       POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?set POSTGRES_PASSWORD in .env}
+      # Used by db/postgres/setup.sh (init script) to create the migrator and runtime roles
+      PG_MIGRATOR_PASSWORD: ${PG_MIGRATOR_PASSWORD:?set PG_MIGRATOR_PASSWORD in .env}
+      PG_RUNTIME_PASSWORD: ${PG_RUNTIME_PASSWORD:?set PG_RUNTIME_PASSWORD in .env}
+      SQL_DIR: /db-scripts
     volumes:
       - postgres-data:/var/lib/postgresql/data
+      # Role, database and grant scripts. Must exist before the app's Flyway migrations run,
+      # because migration V2026.12.05.10.05 creates a policy for role appuser_runtime.
+      - ./db/postgres:/db-scripts:ro
+      - ./db/postgres/setup.sh:/docker-entrypoint-initdb.d/00-setup.sh:ro
     healthcheck:
       test: ["CMD-SHELL", "pg_isready -U $${POSTGRES_USER} -d simplemultitenancy"]
       interval: 5s

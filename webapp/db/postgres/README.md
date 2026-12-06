@@ -95,7 +95,7 @@ docker exec -e PG_MIGRATOR_PASSWORD='<migrator password>' \
 
 `setup.sh` must be executable (`chmod +x setup.sh`). The image runs executable init scripts directly and sources the others.
 
-`docker-compose.yml` is not yet wired to these scripts. That change is in phase 4 of `docs/POSTGRESQL_RLS_MULTIAPPSPACE_PLAN.md`.
+`docker-compose.yml` mounts this folder and `setup.sh` into the `postgres` service. Set `PG_MIGRATOR_PASSWORD` and `PG_RUNTIME_PASSWORD` in `.env`. The roles must exist before the app's Flyway migrations run, because migration `V2026.12.05.10.05` creates a policy for `appuser_runtime`. The init script runs only when the data volume is empty. If the volume was initialised without these scripts, run `docker compose down -v` once.
 
 ## Notes
 

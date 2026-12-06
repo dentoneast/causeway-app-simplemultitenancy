@@ -80,6 +80,24 @@ An **appspace slug** is the URL-safe, unique name for an appspace (used as a sub
   compile-verified only.
 - Decision: the pilot stub (static token `spike-token-secman-admin`, verified by `PilotTokenVerifier`) stays until the
   identity source is decided. A signed token (step 3) is not implemented yet.
+- Rename check on the running webapp failed at startup, before any bearer check ran. Flyway migration
+  `V2026.12.05.10.05__add_appspace_rls_simple_SimpleObject.sql` failed at line 42 (`CREATE POLICY ... TO appuser_runtime`)
+  with `ERROR: role "appuser_runtime" does not exist` (SQL state 42704). Tomcat did not start, so the Restful Objects
+  filter also reported `require an init-param of 'whenNoSession'`. This is a knock-on error, not a cause. The config
+  line `causeway.viewer.restfulobjects.authentication.strategy-class-name -> domainapp.webapp.custom.auth.BearerTokenAuthenticationStrategy`
+  was in the log, so the renamed class is configured.
+- Cause: `db/postgres/01-roles.sql` creates the roles, but the `postgres` container ignored `/docker-entrypoint-initdb.d/*`
+  (the scripts were never mounted or run), so the role did not exist when Flyway ran.
+- Fix applied (not yet verified by a running stack): `docker-compose.yml` mounts `./db/postgres` at `/db-scripts` and
+  `setup.sh` into `/docker-entrypoint-initdb.d`, with `SQL_DIR`, `PG_MIGRATOR_PASSWORD` and `PG_RUNTIME_PASSWORD`. `setup.sh`
+  is executable. `.env.example` and `db/postgres/README.md` are updated. Init scripts run only on an empty data directory,
+  so the volume must be reset (`docker compose down -v`).
+- Open for the fix: the app and Flyway still connect as `POSTGRES_USER` (`simpleapp`, a superuser). Superusers bypass RLS,
+  so RLS is still not enforced in compose. Phase 6 (runtime and migrator datasource split) is still needed. The guarded
+  in-migration `CREATE ROLE` option was not chosen.
+- Rename verification (5 Dec 2026, port 8080): all status-code checks matched the spike (bearer 200, no header 401, wrong
+  bearer 401, `/wicket/` 302, Basic 200 and 401). Not a full pass yet: the spoofed-header check needs a bearer token, and
+  the body content and startup log were not checked. See the result under Phase 4B step 8.
 
 ## Outcome of this phase
 
@@ -437,6 +455,45 @@ steps below connect the token design (phase 4 and the identity section) to Cause
    - Every path through the filter writes an audit row (identity section, step 8).
    - The bridge cannot be reached from outside the filter.
 
+   **Verifying the rename on the running webapp (checklist, partially run; see result below).** Run it after the rename (`8d66815`) and the
+   compose fix are in place, on a clean database volume.
+   1. Build and start: `cd webapp && mvn -o -q compile`, then start the app on port 8081 (port 8080 may be taken by
+      `simpleapp-webapp-app-1`). Use `docker compose down -v` first if the stack is used.
+   2. Check the startup log: Flyway reports all migrations applied, the `causeway.viewer.restfulobjects.authentication.strategy-class-name`
+      line names `domainapp.webapp.custom.auth.BearerTokenAuthenticationStrategy`, and there is no
+      `whenNoSession` error and no `role ... does not exist` error.
+   3. Run these requests and compare with the spike results above:
+      - `curl -s -o /dev/null -w '%{http_code}\n' -H 'Authorization: Bearer spike-token-secman-admin' http://localhost:8081/restful/user`
+        expects 200, and the body names `secman-admin` with its roles.
+      - Same URL without an `Authorization` header: expects 401.
+      - Same URL with `Authorization: Bearer wrong-token`: expects 401.
+      - Same URL with a bearer token and `-H 'X-Spike-User: someone-else'`: the response is still `secman-admin`.
+      - `http://localhost:8081/wicket/` with the bearer header: expects 302 to login.
+      - Basic auth with the correct Secman password: expects 200. With a wrong password: expects 401.
+   4. Record the outcome here. Only record a pass if every expected code matches. Record any mismatch with the exact
+      response and log line, and do not edit the spike expectations to fit.
+   Pass for this check means the rename is verified on the running webapp. It does not verify the unbuilt steps 2 to 8.
+
+   **Result (5 Dec 2026, running webapp on port 8080, not 8081).** Status codes match the spike for every check run:
+
+   | Check | Expected | Observed |
+   |---|---|---|
+   | `/restful/user` with `Bearer spike-token-secman-admin` | 200 | 200 |
+   | `/restful/user` with no `Authorization` | 401 | 401 |
+   | `/restful/user` with `Bearer wrong` | 401 | 401 |
+   | `/wicket/` with the bearer header | 302 | 302 |
+   | `/restful/user` with Basic `secman-admin:pass` | 200 | 200 |
+   | `/restful/user` with Basic `secman-admin:wrong` | 401 | 401 |
+
+   Not verified as specified, so this is **not recorded as a full pass**:
+   - **Spoofed header with a bearer token:** the run sent `X-Spike-User: secman-admin` with no bearer token and got 401.
+     That shows the header alone grants nothing, but it is not the checklist check. The check still needs a bearer token
+     plus `X-Spike-User: someone-else`, with the body still naming `secman-admin`.
+   - **Body content** (the response names `secman-admin` and its roles) was not checked. Only status codes were recorded.
+   - **Startup log** (step 2: Flyway applied, the strategy class line, no `whenNoSession` or `role does not exist` error)
+     was not reported.
+   - The first Basic-auth command failed because of a shell placeholder (`<basic-password>`). It was re-run with `pass`.
+
 **Decisions recommended with this phase:** `ATPATH` option (c), keeping both and checking each, with the Authorizor
 in step 5 doing the appspace check. Basic auth disabled for client deployments. Local Secman passwords for a pilot,
 with an external IdP later (step 2 mapping makes that change local).
@@ -758,4 +815,7 @@ which stays off until a customer requires it.
 - Provisioning interface: psql script for now; decide on UI or admin API later.
 - Whether Causeway system schemas need RLS.
 - Whether migrations need a documented bypass or a per-migration `set_config`.
+- Role creation on a fresh database: compose init scripts (applied) versus a guarded `CREATE ROLE` in a migration (not
+  chosen). Confirm after the clean-volume startup check (revision log).
+- Rename verification on the running webapp: pending the clean-volume startup (4B, step 1 checklist).
 - The `SQLSERVER` profile is unchanged and is not covered by this plan.
