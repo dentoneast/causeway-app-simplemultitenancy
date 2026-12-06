@@ -492,10 +492,17 @@ steps below connect the token design (phase 4 and the identity section) to Cause
    returned 200. The body has `"userName" : "secman-admin"` and the full `secman-admin` role list. The spoofed name did not
    reach the identity. **Pass.**
 
-   Still open, so this is **not recorded as a full pass**:
-   - **Startup log** (step 2: Flyway applied, the strategy class line, no `whenNoSession` or `role does not exist` error)
-     has not been reported.
-   - The port is not a pass criterion. The run used 8080, the port the compose stack publishes. Only the status codes
+   Startup log check (6 Dec 2026, `docker compose logs app`, port 8080):
+   - Flyway: `flyway_schema_history` (queried with `psql`) lists all seven migrations, `2026.12.02.10.00` to
+     `2026.12.05.10.05`, each with `success = t`. The log line matched only the connection
+     (`Database: jdbc:postgresql://postgres:5432/simplemultitenancy?stringtype=unspecified (PostgreSQL 17.12)`), not a
+     migration summary.
+   - Strategy: `causeway.viewer.restfulobjects.authentication.strategy-class-name -> domainapp.webapp.custom.auth.BearerTokenAuthenticationStrategy`.
+   - Failure signatures (`whenNoSession`, `does not exist`, `APPLICATION FAILED`, `Schema migration failed`): no output.
+   - Startup: `Tomcat started on port 8080`, `Started SimpleApp in 33.836 seconds`.
+   - **Startup log check: pass.**
+
+   The port is not a pass criterion. The run used 8080, the port the compose stack publishes. Only the status codes
      and the body are compared.
    - The first Basic-auth command failed because of a shell placeholder (`<basic-password>`). It was re-run with `pass`.
 
