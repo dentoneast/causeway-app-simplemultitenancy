@@ -5,15 +5,24 @@ import jakarta.servlet.http.HttpServletResponse;
 
 import org.apache.causeway.applib.services.iactnlayer.InteractionContext;
 import org.apache.causeway.viewer.restfulobjects.viewer.webmodule.auth.AuthenticationStrategyAbstract;
-import org.apache.causeway.viewer.restfulobjects.viewer.webmodule.auth.AuthenticationStrategyBasicAuth;
 
 /**
- * PILOT STUB. Bridges the verified identity from {@link BearerTokenFilter} into Causeway's authentication manager.
- * Basic auth is delegated unchanged so both paths can be compared.
+ * Bridges the verified identity from {@link BearerTokenFilter} into Causeway's authentication manager.
+ * <p>
+ * Basic auth is <b>disabled</b> for Restful Objects: only a verified bearer token authenticates.
+ * The Wicket Admin UI uses its own session sign-in and is not affected by this strategy.
+ * <p>
+ * <b>To re-enable Basic auth for Restful Objects:</b>
+ * <ol>
+ *   <li>Add the import {@code org.apache.causeway.viewer.restfulobjects.viewer.webmodule.auth.AuthenticationStrategyBasicAuth}.</li>
+ *   <li>Add the field {@code private final AuthenticationStrategyBasicAuth basicAuth = new AuthenticationStrategyBasicAuth();}.</li>
+ *   <li>In {@link #lookupValid}, replace {@code return null;} with
+ *       {@code return basicAuth.lookupValid(httpServletRequest, httpServletResponse);}.</li>
+ * </ol>
+ * The strategy is selected by {@code causeway.viewer.restfulobjects.authentication.strategy-class-name}
+ * in {@code application.properties}; no other configuration change is needed.
  */
 public class BearerTokenAuthenticationStrategy extends AuthenticationStrategyAbstract {
-
-    private final AuthenticationStrategyBasicAuth basicAuth = new AuthenticationStrategyBasicAuth();
 
     @Override
     public InteractionContext lookupValid(
@@ -25,7 +34,7 @@ public class BearerTokenAuthenticationStrategy extends AuthenticationStrategyAbs
             return getAuthenticationManager(httpServletRequest)
                     .authenticate(new BearerAuthenticationRequest(name));
         }
-        return basicAuth.lookupValid(httpServletRequest, httpServletResponse);
+        return null;
     }
 
     @Override

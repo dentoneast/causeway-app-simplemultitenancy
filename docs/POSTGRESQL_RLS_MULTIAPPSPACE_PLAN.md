@@ -841,8 +841,8 @@ which stays off until a customer requires it.
 - Dynamic schema: spike the EclipseLink schema discriminator against the Causeway 3.6 version before choosing it.
 - Membership model: `ATPATH` option (c) is the recommendation (phase 4B), not yet confirmed. Still to implement (identity section, step 12).
 - Identity source: local Secman passwords for a pilot, or an external IdP later (phase 4B, step 2).
-- Basic auth: confirm it is disabled for client deployments (phase 4B, step 6).
-- Wicket scope: confirm it is disabled in client deployments and used only for the Admin UI (phase 4B, step 6).
+- Basic auth: disabled for Restful Objects in `BearerTokenAuthenticationStrategy` (7 Dec 2026). Re-enable steps are in the class Javadoc. Commit pending. Live check: `/restful/` returns 401 for Basic and no auth. Re-check after the commit (phase 4B, step 6).
+- Wicket scope: Wicket is still enabled in the webapp. Its login is not affected by the Basic-auth change (see "Resolved open items"). Client deployments still need the profile change (phase 4B, step 6).
 - Bridge trust boundary: review the package-private `Authenticator` design (phase 4B, step 4).
 - Cross-appspace operators: default is no cross-appspace view. Confirm, or design a privileged role with a bypass policy.
 - Admin UI writes: whether provisioning and status changes go through the UI or stay in the psql script.
@@ -893,6 +893,9 @@ Re-verification of still-open items (6 Dec 2026):
 - Clean-volume condition: met for rename verification, which was re-run on the fresh volume `rename-verify_postgres-data`
   (see 4B step 1 result). The older `simpleapp-webapp_postgres-data` (4 Dec, before the compose init fix) was not
   initialized and is not used by the current compose project.
-- Basic auth is still active. `BearerTokenAuthenticationStrategy` delegates to `AuthenticationStrategyBasicAuth`, and
-  the 5 Dec check returned 200 for Basic with the correct password. The "disabled for client deployments" item stays open.
+- Basic auth: the 5 Dec check returned 200 for Basic (before the change). On 7 Dec the strategy was changed to refuse Basic
+  for Restful Objects, and the rebuilt app returns 401 for Basic and no auth. The client-deployment profile change is still open.
+- Wicket login after the Basic-auth change (7 Dec 2026): sign-in as `sven` succeeds (POST to `/wicket/signin` redirects to
+  `/wicket/`, then to an authenticated object page). The sign-in form needs a `timezone` option index (for example 453
+  for Europe/London). Wicket is not affected by the Basic-auth change.
 - The `/api/v1/appspaces` prefix is not in the webapp source yet (no exchange endpoint). It was confirmed on 7 Dec (see "Resolved open items").
