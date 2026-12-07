@@ -40,9 +40,15 @@ An **appspace slug** is the URL-safe, unique name for an appspace (used as a sub
 - Phase 2 implemented (database side): registry migration, grants, provisioning script, verify checks.
 - Phase 3 implemented: migration `V2026.12.05.10.05__add_appspace_rls_simple_SimpleObject.sql` (column, backfill,
   foreign key, keys, RLS policy). Tested in `postgres:17`.
+- Dynamic schema spike (7 Dec 2026): EclipseLink 4.0.9 schema-per-tenant policy reviewed. It does not rewrite table
+  names and conflicts with `@Table(schema)`, so the `search_path` option is kept. See "Making the schema dynamic".
 - Interim fix (not a phase): `SimpleObject` maps `appspace_id` (non-updatable), defaulted to the default appspace on
   persist. SQL Server migration `V2026.12.05.10.10` adds the column there. The PostgreSQL JDBC URL adds
   `stringtype=unspecified` so the UUID binds to the `uuid` column. Verified: insert and delete on `postgres:17`.
+- 7 Dec 2026: EclipseLink schema-discriminator spike done (source review, EclipseLink 4.0.9 from the Causeway 3.6.0
+  BOM). Result: `SchemaPerMultitenantPolicy` does not qualify table names and conflicts with `@Table(schema)`. Option 1
+  (`search_path`) kept. Requirements recorded: documented, static stays valid, dynamic is configurable with static
+  default. The endpoint prefix was confirmed and the Basic-auth and Wicket checks were run earlier the same day.
 - Phase 4B added: Causeway integration for the token design, and an internal Admin UI plan (proposals, not
   implemented). Decisions recorded: `ATPATH` option (c); Wicket disabled for client deployments and used only for the
   Admin UI; Basic auth disabled for client deployments; local Secman identity for a pilot; no cross-appspace operator
@@ -801,10 +807,19 @@ Options:
    RLS (phase 5) can set both values. Failure mode: a query issued outside the hook runs against whatever
    `search_path` the connection has, so the hook must be mandatory. The schema name must come from the registry, never
    from the request.
-2. **EclipseLink schema discriminator.** EclipseLink can resolve table qualifiers from a tenant property on each
-   session or `EntityManager`. This keeps the entities qualified and leaves naming to EclipseLink. It is not verified
-   for the EclipseLink version that Causeway 3.6 ships, so it needs a spike. Causeway would have to set the tenant
-   property on each `EntityManager` it opens for a transaction, which is a framework-level change.
+2. **EclipseLink schema discriminator (spike done, 7 Dec 2026: not viable as a dynamic schema mechanism).**
+   Version: Causeway 3.6.0 BOM sets `eclipselink.version` to 4.0.9. Source review of the 4.0.9 sources jar:
+   - The schema policy exists: `org.eclipse.persistence.descriptors.SchemaPerMultitenantPolicy`. It is enabled only by
+     `eclipselink.multitenant.strategy=external` (`EntityManagerSetupImpl.updateTenancy`), and it is project-wide.
+   - The tenant value is passed as `eclipselink.tenant-schema-id` on each `EntityManager`.
+   - It does not qualify table names. `getTable`, `getTableName` and `setTableSchemaPerTenant` return the table
+     unchanged; the javadoc says "schema is set by the datasource". The schema must already be selected on the
+     connection (for example a proxy datasource or `search_path`).
+   - The javadoc limits it to projects with no `@Multitenant` entities, a shared EMF, shared cache disabled, and no
+     `@Entity` that defines a schema. `SimpleObject` has `@Table(schema = "simple")`, so this policy conflicts with
+     the current mapping.
+   - Not tested at runtime. The conclusion rests on the source and javadoc. Causeway would also have to set the
+     tenant property on every `EntityManager`, which is a framework change. The option gives no advantage over option 1.
 3. **One persistence unit per schema.** Rejected. It is static and only works for a small, fixed set of schemas.
 
 Effects on the rest of the design:
@@ -818,8 +833,13 @@ Effects on the rest of the design:
 - **Provisioning:** `appspace-provision.sql` would also create the schema and run its migrations.
 
 Recommendation: option 1 is the practical route, because it reuses the per-transaction hook that RLS already needs.
-Confirm option 2 with a spike before choosing it. Any dynamic schema work belongs to the schema-per-appspace option,
-which stays off until a customer requires it.
+Option 2 was spiked on 7 Dec 2026 and is not recommended (see option 2 above). Any dynamic schema work belongs to the
+schema-per-appspace option, which stays off until a customer requires it.
+
+Requirements from the user (7 Dec 2026):
+- The dynamic approach must be documented in full.
+- It must not prevent the static approach. `@Table(schema = "simple")` stays valid for the default case.
+- The choice between static and dynamic schema is configurable, and the static approach is the default.
 
 ### Decisions this creates
 
@@ -833,12 +853,14 @@ which stays off until a customer requires it.
   database) is not chosen; it would need a second datasource, a second Flyway history and cross-database provisioning.
 - If a per-database option is ever needed, the `@Table` schema constant and the single `DataSource` are the two
   places to change first. Check both before estimating.
-- Dynamic schema: choose `search_path` per transaction (option 1) or run the EclipseLink spike (option 2) before any
-  schema-per-appspace work starts.
+- Dynamic schema: option 1 (`search_path` per transaction) is the design. The EclipseLink spike (option 2) is done and
+  not viable (7 Dec 2026). Dynamic work must not start before the schema-per-appspace option is needed.
 
 ## Open items
 
-- Dynamic schema: spike the EclipseLink schema discriminator against the Causeway 3.6 version before choosing it.
+- Dynamic schema: choose option 1 (`search_path` per transaction) as the dynamic design. It is not built, and the
+  static/dynamic switch must be configurable with static as the default (section "Making the schema dynamic"). The
+  EclipseLink spike is done (7 Dec 2026, see "Resolved open items"); option 2 is not viable as a mechanism.
 - Membership model: `ATPATH` option (c) is the recommendation (phase 4B), not yet confirmed. Still to implement (identity section, step 12).
 - Identity source: local Secman passwords for a pilot, or an external IdP later (phase 4B, step 2).
 - Basic auth: disabled for Restful Objects in `BearerTokenAuthenticationStrategy` (7 Dec 2026). Re-enable steps are in the class Javadoc. Commit pending. Live check: `/restful/` returns 401 for Basic and no auth. Re-check after the commit (phase 4B, step 6).
@@ -895,6 +917,11 @@ Re-verification of still-open items (6 Dec 2026):
   initialized and is not used by the current compose project.
 - Basic auth: the 5 Dec check returned 200 for Basic (before the change). On 7 Dec the strategy was changed to refuse Basic
   for Restful Objects, and the rebuilt app returns 401 for Basic and no auth. The client-deployment profile change is still open.
+- Dynamic schema, EclipseLink discriminator spike (7 Dec 2026): closed as a spike. Causeway 3.6.0 uses EclipseLink
+  4.0.9. Its `SchemaPerMultitenantPolicy` (enabled by `eclipselink.multitenant.strategy=external`) does not qualify table
+  names; the schema must come from the datasource, and the policy excludes entities with a schema. Evidence: the
+  4.0.9 sources jar (`SchemaPerMultitenantPolicy.getTableName`, `.getTable`, `EntityManagerSetupImpl.updateTenancy`)
+  and the class javadoc. Not run at runtime. The `search_path` option (option 1) is the design to use.
 - Wicket login after the Basic-auth change (7 Dec 2026): sign-in as `sven` succeeds (POST to `/wicket/signin` redirects to
   `/wicket/`, then to an authenticated object page). The sign-in form needs a `timezone` option index (for example 453
   for Europe/London). Wicket is not affected by the Basic-auth change.
