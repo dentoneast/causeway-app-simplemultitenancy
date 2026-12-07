@@ -838,7 +838,6 @@ which stays off until a customer requires it.
 
 ## Open items
 
-- Schema per appspace or database per appspace: deferred. Not chosen until a customer requires one.
 - Dynamic schema: spike the EclipseLink schema discriminator against the Causeway 3.6 version before choosing it.
 - Endpoint prefix: `/api/v1/appspaces/...` is the chosen prefix (no collision found). It is not in code yet. Confirm before the exchange endpoint is implemented.
 - Membership model: `ATPATH` option (c) is the recommendation (phase 4B), not yet confirmed. Still to implement (identity section, step 12).
@@ -876,6 +875,8 @@ Re-verified on 6 Dec 2026. These items are closed and kept here with the evidenc
   covers Restful Objects only. GraphQL and the app's own endpoints are still tested under phase 4B, steps 6 and 8.
 - Rename verification on the running webapp: closed (6 Dec 2026). All checks in 4B step 1 matched on a fresh volume
   (`rename-verify_postgres-data`, created empty). The existing volume was not touched.
+- Schema per appspace or database per appspace (7 Dec 2026): deferred by user decision on 6 Dec 2026. Not chosen until
+  a customer requires one. Dynamic schema work stays off (see "Making the schema dynamic").
 - Tenancy storage model, shared database and shared schema with RLS as the default: confirmed (6 Dec 2026). Basis:
   the recommendation in the tenancy section and the phase 2 to 7 build. Schema-per-appspace and database-per-appspace
   are deferred. The `storage_kind` column is added (see the decisions section).
