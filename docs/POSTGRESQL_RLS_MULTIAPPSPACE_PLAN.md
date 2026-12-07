@@ -839,7 +839,6 @@ which stays off until a customer requires it.
 ## Open items
 
 - Dynamic schema: spike the EclipseLink schema discriminator against the Causeway 3.6 version before choosing it.
-- Endpoint prefix: `/api/v1/appspaces/...` is the chosen prefix (no collision found). It is not in code yet. Confirm before the exchange endpoint is implemented.
 - Membership model: `ATPATH` option (c) is the recommendation (phase 4B), not yet confirmed. Still to implement (identity section, step 12).
 - Identity source: local Secman passwords for a pilot, or an external IdP later (phase 4B, step 2).
 - Basic auth: confirm it is disabled for client deployments (phase 4B, step 6).
@@ -873,6 +872,9 @@ Re-verified on 6 Dec 2026. These items are closed and kept here with the evidenc
 - Causeway REST authentication (bearer-token support): closed by the running spike (phase 4B, step 1). A filter reads
   the bearer token ahead of Causeway, and a custom `AuthenticationRequest` authenticates it without a password. This
   covers Restful Objects only. GraphQL and the app's own endpoints are still tested under phase 4B, steps 6 and 8.
+- Endpoint prefix `/api/v1/appspaces` (7 Dec 2026): confirmed. No `/api` mapping exists in `webapp/src`; the only
+  custom route is `/custom/simpleObjects`. Live check on the running app: `/api/v1/appspaces` returns 404, so the
+  prefix is free; `/restful/` returns 401 and `/custom/simpleObjects` returns 200. The exchange endpoint is not built yet.
 - Rename verification on the running webapp: closed (6 Dec 2026). All checks in 4B step 1 matched on a fresh volume
   (`rename-verify_postgres-data`, created empty). The existing volume was not touched.
 - Schema per appspace or database per appspace (7 Dec 2026): deferred by user decision on 6 Dec 2026. Not chosen until
@@ -893,4 +895,4 @@ Re-verification of still-open items (6 Dec 2026):
   initialized and is not used by the current compose project.
 - Basic auth is still active. `BearerTokenAuthenticationStrategy` delegates to `AuthenticationStrategyBasicAuth`, and
   the 5 Dec check returned 200 for Basic with the correct password. The "disabled for client deployments" item stays open.
-- The `/api/v1/appspaces` prefix is not in the webapp source yet (no exchange endpoint). The prefix item stays open.
+- The `/api/v1/appspaces` prefix is not in the webapp source yet (no exchange endpoint). It was confirmed on 7 Dec (see "Resolved open items").
