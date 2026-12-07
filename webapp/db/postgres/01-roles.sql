@@ -13,6 +13,14 @@
 -- Idempotent: passwords are reset to the supplied values on every run.
 --
 
+-- Local development superuser 'postgres' (password 'postgres'). Created on a fresh volume only.
+-- Change the password before any shared use.
+SELECT format('CREATE ROLE %I LOGIN SUPERUSER PASSWORD %L', 'postgres', 'postgres')
+WHERE NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'postgres')
+\gexec
+
+ALTER ROLE postgres LOGIN SUPERUSER PASSWORD 'postgres';
+
 SELECT format('CREATE ROLE %I LOGIN NOSUPERUSER NOCREATEDB NOCREATEROLE NOBYPASSRLS PASSWORD %L',
               :'migrator_role', :'migrator_password')
 WHERE NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname = :'migrator_role')

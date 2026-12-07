@@ -24,7 +24,7 @@ services:
       - ./db/postgres/setup.sh:/docker-entrypoint-initdb.d/00-setup.sh:ro
     ports:
       # Host access only (psql, GUI clients). The app reaches postgres:5432 over the compose network.
-      - "15432:5432"
+      - "127.0.0.1:15432:5432"
     healthcheck:
       test: ["CMD-SHELL", "pg_isready -U $${POSTGRES_USER} -d simplemultitenancy"]
       interval: 5s
