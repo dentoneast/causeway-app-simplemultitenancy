@@ -125,6 +125,9 @@ An **appspace slug** is the URL-safe, unique name for an appspace (used as a sub
   accepted exposure; no grant changes. Option B (narrow `SECURITY DEFINER` login path) was not chosen.
 - 8 Dec 2026: the open items are written as an itemized options table in "Open items" (15 rows, each with options,
   recommendation and a decision field). The request mentioned 12 items; the list had 15, and all 15 are in the table.
+- 8 Dec 2026, decisions recorded (user confirmed): all 15 open items chosen as recommended in the table. Items 1 to 6
+  and 8 to 15 as marked. Item 7 (break-glass) is option (i), none; see "Break-glass (open item 7)". The recommended
+  approach was used for every item, and the rationale is in the table and the break-glass section.
 
 ## Outcome of this phase
 
@@ -589,7 +592,8 @@ operators only. It is not part of the client REST API and is never exposed to cl
 - Platform pages require `PLATFORM_OPERATOR`.
 - Appspace-scoped actions (membership changes, status changes) also require an appspace admin membership in the
   selected appspace (identity section, step 3). Platform role alone is not enough for data inside an appspace.
-- An operator who is not a member of appspace A cannot act inside A. A break-glass path is an open item.
+- An operator who is not a member of appspace A cannot act inside A. There is no break-glass path in the app (open item
+  7, decided 8 Dec 2026: none). An emergency fix is a logged DBA action outside the app (see "Break-glass (open item 7)").
 
 **D. Database role**
 
@@ -867,35 +871,72 @@ Requirements from the user (7 Dec 2026):
 
 ## Open items
 
-Decisions are needed on the items below. Each row lists the options, the recommendation and the decision field.
-Recommendations are not decisions until the Decision column is filled in.
+All 15 items in the decision table are closed (decided 8 Dec 2026). The table and the break-glass decision are now in
+"Resolved open items".
 
-| # | Item | Options | Recommendation | Decision |
-|---|---|---|---|---|
-| 1 | Membership model (`ATPATH`, identity section step 12) | (a) map each appspace to one `ATPATH` root; (b) replace `ATPATH` with membership; (c) keep both and check each | (c) | Open |
-| 2 | Identity source | (i) local Secman passwords for the pilot (current); (ii) external OIDC provider mapped through `external_subject` | (i) for the pilot, (ii) later | Open |
-| 3 | Wicket scope (phase 4B step 6) | (i) enabled everywhere (current); (ii) `ADMIN_UI` profile only; (iii) separate internal `admin` service, plus (ii) | (ii) with (iii) | Open |
-| 4 | Cross-appspace operators | (i) none; (ii) platform role with an audited bypass policy; (iii) platform role lists appspaces but cannot read their data | (i) | Open |
-| 5 | Admin UI writes | (i) psql script only (current); (ii) UI calls through `SECURITY DEFINER` functions; (iii) admin API | (i) now | Open |
-| 6 | Admin database role | (i) separate `appuser_admin`; (ii) reuse `appuser_runtime` with a listing function | (i) | Open |
-| 7 | Break-glass | (i) none; (ii) time-limited, audited, approved by a second operator; (iii) time-limited and audited, no approval | (i) | Open |
-| 8 | Operator MFA and lockout values (phase 4B, Admin UI, B2) | Proposal: TOTP required; lock after 5 failures in 15 minutes for 15 minutes. Or other values | Proposal as written | Open |
-| 9 | Membership check (identity section step 4) | (i) per-request lookup; (ii) cache keyed by `(user, appspace, membership_version)` | (i) | Open |
-| 10 | Token lifetime and refresh (identity section steps 1, 5) | Access token 5 or 15 minutes; refresh rotates on each use; reuse of an old refresh token revokes the session (yes or no) | 5 minutes; revoke on reuse | Open |
-| 11 | Default appspace seed | (i) keep the fixed-UUID `default` row; (ii) remove it after moving all rows (foreign key is `ON DELETE RESTRICT`) | (i) | Open |
-| 12 | Status semantics (phase 2 step 5) | Meanings as proposed (`PENDING`, `ACTIVE`, `SUSPENDED`, `ARCHIVED`). Open detail: `SUSPENDED` returns 403 or 404 | 403 | Open |
-| 13 | Reserved slug list (phase 2 step 4) | Confirm the list. Source: (i) Java constant; (ii) SQL; (iii) both, kept in sync | (iii) (current) | Open |
-| 14 | Slug routing | (i) path segment (current API design); (ii) subdomain only (wildcard DNS and TLS); (iii) both | (i) | Open |
-| 15 | Provisioning interface | (i) psql script (current); (ii) admin API later | (i) now | Open |
+Still open. These are build work, not decisions:
 
-Also open, not in the table: the dynamic schema build (`search_path` per transaction, static default, configurable) is
-designed but not built (section "Making the schema dynamic").
-
+- Break-glass runbook (script or document) for the emergency DBA route. Needed before any client deployment (see
+  "Break-glass (open item 7)" under Resolved open items).
+- Dynamic schema build (`search_path` per transaction, static default, configurable). Designed but not built (section
+  "Making the schema dynamic").
 - The `SQLSERVER` profile is unchanged and is not covered by this plan.
 
 ## Resolved open items
 
 Re-verified on 6 Dec 2026. These items are closed and kept here with the evidence.
+
+### Decisions recorded 8 Dec 2026 (open items 1 to 15)
+
+Decisions are needed on the items below. Each row lists the options, the recommendation and the decision field.
+Recommendations are not decisions until the Decision column is filled in.
+
+| # | Item | Options | Recommendation | Decision |
+|---|---|---|---|---|
+| 1 | Membership model (`ATPATH`, identity section step 12) | (a) map each appspace to one `ATPATH` root; (b) replace `ATPATH` with membership; (c) keep both and check each | (c) | Chosen: (c), 8 Dec 2026 |
+| 2 | Identity source | (i) local Secman passwords for the pilot (current); (ii) external OIDC provider mapped through `external_subject` | (i) for the pilot, (ii) later | Chosen: (i) for the pilot, (ii) later, 8 Dec 2026 |
+| 3 | Wicket scope (phase 4B step 6) | (i) enabled everywhere (current); (ii) `ADMIN_UI` profile only; (iii) separate internal `admin` service, plus (ii) | (ii) with (iii) | Chosen: (ii) with (iii), 8 Dec 2026 |
+| 4 | Cross-appspace operators | (i) none; (ii) platform role with an audited bypass policy; (iii) platform role lists appspaces but cannot read their data | (i) | Chosen: (i), 8 Dec 2026 |
+| 5 | Admin UI writes | (i) psql script only (current); (ii) UI calls through `SECURITY DEFINER` functions; (iii) admin API | (i) now | Chosen: (i) now, 8 Dec 2026 |
+| 6 | Admin database role | (i) separate `appuser_admin`; (ii) reuse `appuser_runtime` with a listing function | (i) | Chosen: (i), 8 Dec 2026 |
+| 7 | Break-glass (explained below) | (i) none; (ii) time-limited, audited, approved by a second operator; (iii) time-limited and audited, no approval | (i) | Chosen: (i), 8 Dec 2026 |
+| 8 | Operator MFA and lockout values (phase 4B, Admin UI, B2) | Proposal: TOTP required; lock after 5 failures in 15 minutes for 15 minutes. Or other values | Proposal as written | Chosen: proposal as written, 8 Dec 2026 |
+| 9 | Membership check (identity section step 4) | (i) per-request lookup; (ii) cache keyed by `(user, appspace, membership_version)` | (i) | Chosen: (i), 8 Dec 2026 |
+| 10 | Token lifetime and refresh (identity section steps 1, 5) | Access token 5 or 15 minutes; refresh rotates on each use; reuse of an old refresh token revokes the session (yes or no) | 5 minutes; revoke on reuse | Chosen: 5 minutes; revoke on reuse, 8 Dec 2026 |
+| 11 | Default appspace seed | (i) keep the fixed-UUID `default` row; (ii) remove it after moving all rows (foreign key is `ON DELETE RESTRICT`) | (i) | Chosen: (i), 8 Dec 2026 |
+| 12 | Status semantics (phase 2 step 5) | Meanings as proposed (`PENDING`, `ACTIVE`, `SUSPENDED`, `ARCHIVED`). Open detail: `SUSPENDED` returns 403 or 404 | 403 | Chosen: meanings as proposed; `SUSPENDED` returns 403, 8 Dec 2026 |
+| 13 | Reserved slug list (phase 2 step 4) | Confirm the list. Source: (i) Java constant; (ii) SQL; (iii) both, kept in sync | (iii) (current) | Chosen: (iii), 8 Dec 2026 |
+| 14 | Slug routing | (i) path segment (current API design); (ii) subdomain only (wildcard DNS and TLS); (iii) both | (i) | Chosen: (i), 8 Dec 2026 |
+| 15 | Provisioning interface | (i) psql script (current); (ii) admin API later | (i) now | Chosen: (i) now, 8 Dec 2026 |
+
+### Break-glass (open item 7)
+
+**What it is.** A break-glass path would let a platform operator act inside an appspace they are not a member of, for
+example to repair data during an incident. The app has no such path today. Under open item 4 (decided: none) and the
+Admin UI rule in section C, an operator cannot act inside an appspace without membership.
+
+**Options.**
+- (i) None. No one acts in an appspace without membership. An urgent fix is a DBA action run with `psql` as the
+  migrator role, outside the app. It is the same route provisioning uses (item 15).
+- (ii) Time-limited, audited, approved by a second operator. Needs a grant table with expiry, an approval workflow,
+  and a UI or script for approvals. None of this exists, and admin writes are psql-only (item 5).
+- (iii) Time-limited and audited, self-granted. Faster in an incident, but one operator can reach any appspace's data,
+  which weakens the separation the plan is built on.
+
+**Decision (8 Dec 2026): option (i).** The pilot has no approval workflow, and an emergency path with no approval is a
+standing risk. Option (ii) can be added later as a new decision if a real incident needs it.
+
+**Required controls for the emergency DBA route:**
+- Run as the migrator role, with a written reason, the appspace UUID and slug, and the ticket or incident reference.
+- Record each action in the append-only audit table (identity section, step 8) with operator `DBA`, action
+  `BREAK_GLASS_SQL`, and the reason. The audit row is written in the same transaction as the fix, where possible.
+- Keep the change to the smallest statement that fixes the problem. Do not disable RLS or `FORCE` as part of the fix.
+- Review the change after the incident. Record the review in the revision log.
+
+**Open follow-up:** the procedure above is not yet written as a script or runbook. It is needed before any client
+deployment.
+
+### Earlier resolved items
 
 - Appspace source: closed in phase 4. The scoped access token is adopted, and the path option is kept for
   multi-appspace views (phase 4).
