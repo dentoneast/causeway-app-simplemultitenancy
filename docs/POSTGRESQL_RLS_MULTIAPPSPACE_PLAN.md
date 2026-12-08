@@ -116,6 +116,15 @@ An **appspace slug** is the URL-safe, unique name for an appspace (used as a sub
   Verified in a rolled-back transaction on the running database: the foreign key from `simple.simpleobject` follows the
   table; the `default` row reads `ACTIVE` and `SHARED`; `appuser_runtime` resolves the slug and cannot read the table.
   Not yet applied to a running app: the migration takes effect when the webapp is rebuilt and started.
+- 8 Dec 2026: bridge trust boundary and migration bypass closed by review (see "Resolved open items"). Causeway system
+  schemas decided: kept unchanged, intended for the admin UI or very limited secured access. Review found that the
+  runtime role has DML on these schemas (`03-grants.sql`).
+- 8 Dec 2026, user decision: the `appuser_runtime` SELECT, INSERT, UPDATE and DELETE grants on every `causewayExt*`
+  schema are kept (`03-grants.sql` steps 4 and 5). This is an accepted exception to the "admin UI only" intent. The
+  runtime role can read and write Causeway tables, including `ApplicationUser` (password column). Documented as an
+  accepted exposure; no grant changes. Option B (narrow `SECURITY DEFINER` login path) was not chosen.
+- 8 Dec 2026: the open items are written as an itemized options table in "Open items" (15 rows, each with options,
+  recommendation and a decision field). The request mentioned 12 items; the list had 15, and all 15 are in the table.
 
 ## Outcome of this phase
 
@@ -858,28 +867,30 @@ Requirements from the user (7 Dec 2026):
 
 ## Open items
 
-- Dynamic schema: choose option 1 (`search_path` per transaction) as the dynamic design. It is not built, and the
-  static/dynamic switch must be configurable with static as the default (section "Making the schema dynamic"). The
-  EclipseLink spike is done (7 Dec 2026, see "Resolved open items"); option 2 is not viable as a mechanism.
-- Membership model: `ATPATH` option (c) is the recommendation (phase 4B), not yet confirmed. Still to implement (identity section, step 12).
-- Identity source: local Secman passwords for a pilot, or an external IdP later (phase 4B, step 2).
-- Basic auth: disabled for Restful Objects in `BearerTokenAuthenticationStrategy` (7 Dec 2026). Re-enable steps are in the class Javadoc. Commit pending. Live check: `/restful/` returns 401 for Basic and no auth. Re-check after the commit (phase 4B, step 6).
-- Wicket scope: Wicket is still enabled in the webapp. Its login is not affected by the Basic-auth change (see "Resolved open items"). Client deployments still need the profile change (phase 4B, step 6).
-- Bridge trust boundary: review the package-private `Authenticator` design (phase 4B, step 4).
-- Cross-appspace operators: default is no cross-appspace view. Confirm, or design a privileged role with a bypass policy.
-- Admin UI writes: whether provisioning and status changes go through the UI or stay in the psql script.
-- Admin UI database role: `appuser_admin` (proposed) versus reusing `appuser_runtime` with a listing function.
-- Admin UI break-glass: whether a time-limited, audited path into another appspace is needed, and who approves it.
-- Admin UI operator MFA and lockout values (phase 4B, Admin UI, section B).
-- Membership check: per-request lookup or cache by membership version (identity section, step 4).
-- Token lifetime and refresh policy: exact access-token lifetime and refresh-token rotation (identity section, steps 1 and 5).
-- Default appspace seed: keep the fixed-UUID `default` row in production, or remove it after backfill.
-- Status semantics: confirm the meaning of `PENDING`, `ACTIVE`, `SUSPENDED` and `ARCHIVED` (phase 2, step 5).
-- Reserved slug list: confirm the list and where it lives (phase 2, step 4).
-- Slug routing: subdomain, path segment, or both (affects DNS and reverse-proxy setup).
-- Provisioning interface: psql script for now; decide on UI or admin API later.
-- Whether Causeway system schemas need RLS.
-- Whether migrations need a documented bypass or a per-migration `set_config`.
+Decisions are needed on the items below. Each row lists the options, the recommendation and the decision field.
+Recommendations are not decisions until the Decision column is filled in.
+
+| # | Item | Options | Recommendation | Decision |
+|---|---|---|---|---|
+| 1 | Membership model (`ATPATH`, identity section step 12) | (a) map each appspace to one `ATPATH` root; (b) replace `ATPATH` with membership; (c) keep both and check each | (c) | Open |
+| 2 | Identity source | (i) local Secman passwords for the pilot (current); (ii) external OIDC provider mapped through `external_subject` | (i) for the pilot, (ii) later | Open |
+| 3 | Wicket scope (phase 4B step 6) | (i) enabled everywhere (current); (ii) `ADMIN_UI` profile only; (iii) separate internal `admin` service, plus (ii) | (ii) with (iii) | Open |
+| 4 | Cross-appspace operators | (i) none; (ii) platform role with an audited bypass policy; (iii) platform role lists appspaces but cannot read their data | (i) | Open |
+| 5 | Admin UI writes | (i) psql script only (current); (ii) UI calls through `SECURITY DEFINER` functions; (iii) admin API | (i) now | Open |
+| 6 | Admin database role | (i) separate `appuser_admin`; (ii) reuse `appuser_runtime` with a listing function | (i) | Open |
+| 7 | Break-glass | (i) none; (ii) time-limited, audited, approved by a second operator; (iii) time-limited and audited, no approval | (i) | Open |
+| 8 | Operator MFA and lockout values (phase 4B, Admin UI, B2) | Proposal: TOTP required; lock after 5 failures in 15 minutes for 15 minutes. Or other values | Proposal as written | Open |
+| 9 | Membership check (identity section step 4) | (i) per-request lookup; (ii) cache keyed by `(user, appspace, membership_version)` | (i) | Open |
+| 10 | Token lifetime and refresh (identity section steps 1, 5) | Access token 5 or 15 minutes; refresh rotates on each use; reuse of an old refresh token revokes the session (yes or no) | 5 minutes; revoke on reuse | Open |
+| 11 | Default appspace seed | (i) keep the fixed-UUID `default` row; (ii) remove it after moving all rows (foreign key is `ON DELETE RESTRICT`) | (i) | Open |
+| 12 | Status semantics (phase 2 step 5) | Meanings as proposed (`PENDING`, `ACTIVE`, `SUSPENDED`, `ARCHIVED`). Open detail: `SUSPENDED` returns 403 or 404 | 403 | Open |
+| 13 | Reserved slug list (phase 2 step 4) | Confirm the list. Source: (i) Java constant; (ii) SQL; (iii) both, kept in sync | (iii) (current) | Open |
+| 14 | Slug routing | (i) path segment (current API design); (ii) subdomain only (wildcard DNS and TLS); (iii) both | (i) | Open |
+| 15 | Provisioning interface | (i) psql script (current); (ii) admin API later | (i) now | Open |
+
+Also open, not in the table: the dynamic schema build (`search_path` per transaction, static default, configurable) is
+designed but not built (section "Making the schema dynamic").
+
 - The `SQLSERVER` profile is unchanged and is not covered by this plan.
 
 ## Resolved open items
@@ -899,6 +910,9 @@ Re-verified on 6 Dec 2026. These items are closed and kept here with the evidenc
   prefix is free; `/restful/` returns 401 and `/custom/simpleObjects` returns 200. The exchange endpoint is not built yet.
 - Rename verification on the running webapp: closed (6 Dec 2026). All checks in 4B step 1 matched on a fresh volume
   (`rename-verify_postgres-data`, created empty). The existing volume was not touched.
+- Dynamic schema, EclipseLink discriminator spike (7 Dec 2026): closed as a spike. Causeway 3.6.0 uses EclipseLink 4.0.9,
+  and `SchemaPerMultitenantPolicy` does not qualify table names, so option 2 is not viable. Evidence: 4.0.9 sources jar
+  and class javadoc. Not run at runtime. The `search_path` design (option 1) remains open for build (see "Open items").
 - Schema per appspace or database per appspace (7 Dec 2026): deferred by user decision on 6 Dec 2026. Not chosen until
   a customer requires one. Dynamic schema work stays off (see "Making the schema dynamic").
 - Tenancy storage model, shared database and shared schema with RLS as the default: confirmed (6 Dec 2026). Basis:
@@ -909,6 +923,22 @@ Re-verified on 6 Dec 2026. These items are closed and kept here with the evidenc
   `appuser_migrator` and `appuser_runtime` exist. All seven migrations were recorded at 00:10:17 UTC, on the same
   volume. Both roles are non-superuser and have `BYPASSRLS` off. The "Skipping initialization" log line is from the
   08:15 restart, not the first start.
+
+- Bridge trust boundary (8 Dec 2026): reviewed `BearerAuthenticator`, `BearerTokenAuthenticationStrategy`,
+  `BearerTokenFilter` and `BearerAuthenticationRequest`. The request record is package-private and only the strategy
+  constructs it. The filter attribute `auth.verifiedUser` is set server-side and cannot be set by a client. Roles are
+  empty, so a bridged user gets no roles from the bridge. Accepted for the pilot. Condition: `PilotTokenVerifier` (a static
+  token table, `spike-token-secman-admin`) must be replaced by real token verification before any deployment.
+- Causeway system schemas (8 Dec 2026, user decision): kept unchanged. No `appspace_id` and no RLS on
+  `causewayExtSecman`, `causewayExtAuditTrail`, `causewayExtCommandLog`, `causewayExtExecutionLog`,
+  `causewayExtExecutionOutbox` and `causewayExtSessionLog`. Intended exposure: internal admin UI, or very limited
+  secured access only. Evidence: `V2026.12.02.10.05` (no `appspace_id`). Gap found in review: `03-grants.sql` steps 4 and 5
+  give `appuser_runtime` SELECT, INSERT, UPDATE and DELETE on all tables in these schemas, so the client runtime role
+  can reach them, including `ApplicationUser` (password column). Exception decided on 8 Dec 2026 (user): these runtime
+  grants are kept. The exposure is accepted and documented, not restricted.
+- Migration bypass rule (8 Dec 2026): the rule is in the header of `V2026.12.05.10.05`. The owner is subject to RLS once
+  FORCE is set, so there is no role bypass. Backfills run before RLS is enabled, and later data migrations call
+  `set_config('app.current_appspace', ..., true)` themselves.
 
 Re-verification of still-open items (6 Dec 2026):
 
