@@ -4,9 +4,13 @@
 -- default appspace GUID and the entity sets it on insert.
 
 ALTER TABLE [simple].[SimpleObject] ADD [appspace_id] [uniqueidentifier] NULL;
+GO
 
+-- GO separates the batches: SQL Server resolves column names per batch, so the UPDATE must not share
+-- a batch with the ADD (otherwise "Invalid column name 'appspace_id'"). Flyway also splits on GO.
 UPDATE [simple].[SimpleObject]
    SET [appspace_id] = '00000000-0000-0000-0000-000000000001'
  WHERE [appspace_id] IS NULL;
+GO
 
 ALTER TABLE [simple].[SimpleObject] ALTER COLUMN [appspace_id] [uniqueidentifier] NOT NULL;
