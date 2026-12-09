@@ -42,3 +42,25 @@ SELECT has_table_privilege(:'runtime_role', 'appspaces_control.appspace_registry
        has_table_privilege(:'runtime_role', 'appspaces_control.appspace_registry', 'UPDATE') AS registry_update,
        has_table_privilege(:'runtime_role', 'appspaces_control.appspace_registry', 'DELETE') AS registry_delete,
        has_function_privilege(:'runtime_role', 'appspaces_control.func_resolve_appspace(text)', 'EXECUTE') AS resolve_execute;
+
+\echo '--- break-glass audit (runtime: no access; migrator: SELECT, INSERT only; no UPDATE, DELETE, TRUNCATE)'
+SELECT has_table_privilege(:'runtime_role', 'appspaces_control.break_glass_audit', 'SELECT') AS audit_runtime_select,
+       has_table_privilege(:'runtime_role', 'appspaces_control.break_glass_audit', 'INSERT') AS audit_runtime_insert,
+       has_table_privilege(:'migrator_role', 'appspaces_control.break_glass_audit', 'SELECT') AS audit_migrator_select,
+       has_table_privilege(:'migrator_role', 'appspaces_control.break_glass_audit', 'INSERT') AS audit_migrator_insert,
+       has_table_privilege(:'migrator_role', 'appspaces_control.break_glass_audit', 'UPDATE') AS audit_migrator_update,
+       has_table_privilege(:'migrator_role', 'appspaces_control.break_glass_audit', 'DELETE') AS audit_migrator_delete,
+       has_table_privilege(:'migrator_role', 'appspaces_control.break_glass_audit', 'TRUNCATE') AS audit_migrator_truncate;
+
+\echo '--- break-glass triggers (both must exist and be enabled)'
+SELECT tgname, tgenabled
+FROM pg_trigger
+WHERE tgrelid = 'appspaces_control.break_glass_audit'::regclass
+  AND NOT tgisinternal
+ORDER BY tgname;
+
+\echo '--- policies on simple.simpleobject (appspace_isolation_policy: runtime; break_glass_migrator_policy: migrator)'
+SELECT policyname, roles::regrole[] AS roles, cmd
+FROM pg_policies
+WHERE schemaname = 'simple' AND tablename = 'simpleobject'
+ORDER BY policyname;

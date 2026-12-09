@@ -129,6 +129,17 @@ An **appspace slug** is the URL-safe, unique name for an appspace (used as a sub
   and 8 to 15 as marked. Item 7 (break-glass) is option (i), none; see "Break-glass (open item 7)". The recommended
   approach was used for every item, and the rationale is in the table and the break-glass section.
 
+- 9 Dec 2026: break-glass built under option (i), with the controls in "Break-glass (open item 7)". Decisions: (a) gated
+  migrator policy `break_glass_migrator_policy` on `simple.simpleobject`, which passes only with an INTENT audit row for
+  the same transaction and appspace; (b) audit table `appspaces_control.break_glass_audit`, append-only (no runtime
+  access, migrator SELECT and INSERT only, triggers reject UPDATE, DELETE and TRUNCATE); (c) the audit table applies to
+  both PostgreSQL and SQL Server. Break-glass is defined in the runbook. Files: migrations `V2026.12.09.10.00` (both
+  profiles) and `V2026.12.09.10.05` (PostgreSQL), `webapp/db/postgres/break-glass-fix.sql`,
+  `webapp/db/postgres/BREAK_GLASS_RUNBOOK.md`, and new checks in `04-verify.sql`. Verified on scratch `postgres:17`
+  (27 of 27 checks: gate, rollback, append-only, runtime denial) and scratch SQL Server 2022 (10 of 10 checks). Known
+  gaps: the SQL Server profile has no TRUNCATE trigger and no role split; a rolled-back attempt leaves no audit row, so
+  it is recorded on the ticket.
+
 ## Outcome of this phase
 
 Delivered:
@@ -876,8 +887,6 @@ All 15 items in the decision table are closed (decided 8 Dec 2026). The table an
 
 Still open. These are build work, not decisions:
 
-- Break-glass runbook (script or document) for the emergency DBA route. Needed before any client deployment (see
-  "Break-glass (open item 7)" under Resolved open items).
 - Dynamic schema build (`search_path` per transaction, static default, configurable). Designed but not built (section
   "Making the schema dynamic").
 - The `SQLSERVER` profile is unchanged and is not covered by this plan.
@@ -928,13 +937,21 @@ standing risk. Option (ii) can be added later as a new decision if a real incide
 
 **Required controls for the emergency DBA route:**
 - Run as the migrator role, with a written reason, the appspace UUID and slug, and the ticket or incident reference.
-- Record each action in the append-only audit table (identity section, step 8) with operator `DBA`, action
-  `BREAK_GLASS_SQL`, and the reason. The audit row is written in the same transaction as the fix, where possible.
+- Record each action in the append-only audit table (`appspaces_control.break_glass_audit`, identity section step 8)
+  with the named DBA as operator (not a shared account), action `BREAK_GLASS_SQL`, and the reason. The INTENT row is
+  written in the same transaction as the fix. The migrator policy requires it, so this is enforced, not optional.
 - Keep the change to the smallest statement that fixes the problem. Do not disable RLS or `FORCE` as part of the fix.
 - Review the change after the incident. Record the review in the revision log.
 
-**Open follow-up:** the procedure above is not yet written as a script or runbook. It is needed before any client
-deployment.
+**Definition (9 Dec 2026).** Break-glass is a documented, audited, human-initiated exception. A named DBA runs one SQL
+statement as the migrator role to restore service during an incident. It is not a normal path. It does not cover
+routine data changes, provisioning, schema or role changes, or bypassing the audit table. Each use is enabled per
+transaction by an INTENT audit row, uses the smallest fix, and never disables RLS or `FORCE`.
+
+**Implementation (9 Dec 2026).** Runbook: `webapp/db/postgres/BREAK_GLASS_RUNBOOK.md`. Script:
+`webapp/db/postgres/break-glass-fix.sql`. Database controls: migrations `V2026.12.09.10.00` (audit table, both
+profiles) and `V2026.12.09.10.05` (gated migrator policy, PostgreSQL). The procedure is limited to the PostgreSQL profile.
+The migrator policy covers `simple.simpleobject` only. The runbook and this section are reviewed after each use.
 
 ### Earlier resolved items
 

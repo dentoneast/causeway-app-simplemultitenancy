@@ -1,127 +1,108 @@
-# Break-glass runbook: DBA route (open item 7, option i)
+# Break-glass runbook (PostgreSQL)
 
-Source decision: `docs/POSTGRESQL_RLS_MULTIAPPSPACE_PLAN.md`, "Break-glass (open item 7)". The app has no
-break-glass path. An urgent data fix inside an appspace is a logged DBA action run with `psql` as the migrator role.
+Plan reference: `docs/POSTGRESQL_RLS_MULTIAPPSPACE_PLAN.md`, "Break-glass (open item 7)". Decision: option (i), with
+the controls below. Scope: the PostgreSQL profile only. The SQL Server audit table exists, but this procedure is not
+written for SQL Server.
 
-**Status: NOT EXECUTABLE AS WRITTEN.** Two blockers, see "Known blockers" below. Do not use this runbook for an
-incident until both are resolved. Do not work around them by disabling RLS or `FORCE`.
+## Definition
 
-## When to use
+A **break-glass** action is a documented, audited, human-initiated exception. A named DBA runs one SQL statement as the
+migrator role to restore service during an incident, in a case the application cannot handle.
 
-- An incident where data in one appspace must be corrected and the application cannot do it.
-- Not for routine changes. Provisioning (create, rename, suspend, archive an appspace) uses `appspace-provision.sql`.
+It is not a normal path. It is not used for routine data changes, provisioning, schema changes, role changes, or
+bypassing the audit table. Each use must:
 
-## Rules
+1. Be initiated by a named DBA. Shared accounts are not allowed.
+2. Be enabled per transaction. The migrator policy on `simple.simpleobject` allows a row only when an `INTENT` row
+   exists in `appspaces_control.break_glass_audit` for the same transaction and appspace.
+3. Write an audit row (`action = BREAK_GLASS_SQL`, `outcome = INTENT`) before the fix statement runs.
+4. Use the smallest statement that restores service.
+5. Never disable RLS or `FORCE ROW LEVEL SECURITY` on any table.
 
-- Run as `appuser_migrator`, through a named DBA login. Never use the `postgres` superuser or `appuser_runtime`.
-- Credentials come from the password store. Never put them in the repository, a script, or a shell history.
-- Make the smallest change that fixes the problem, in one transaction.
-- Do not run any of the following as part of a fix:
-  - `ALTER TABLE ... DISABLE ROW LEVEL SECURITY`, `NO FORCE ROW LEVEL SECURITY`
-  - `DROP POLICY`, or a policy change
-  - `ALTER ROLE ... BYPASSRLS`, or any change that lets a role skip RLS
-  - any grant to `appuser_runtime`
+## Controls in the database
+
+- `appspaces_control.break_glass_audit` is append-only. The runtime role has no access. The migrator role has SELECT and
+  INSERT only. Triggers reject UPDATE, DELETE and TRUNCATE for every role.
+- `break_glass_migrator_policy` on `simple.simpleobject` is the gate. The runtime policy (`appspace_isolation_policy`) is
+  unchanged.
+- A ROLLBACK removes the INTENT row together with the fix. A rolled-back attempt leaves no row in the audit table. It must
+  be recorded on the incident ticket (see Procedure, step 7).
+
+## Preconditions
+
+- Migrations `V2026.12.09.10.00` and `V2026.12.09.10.05` are applied. Check with `04-verify.sql`: the audit triggers
+  exist, the migrator has no UPDATE, DELETE or TRUNCATE on the audit table, and the policies are listed.
+- psql 15 or later on the bastion (the script uses `\if`).
+- An approved incident or ticket reference.
+- The migrator credentials, taken from the vault for this incident. Do not use the runtime credentials.
 
 ## Procedure
 
-1. **Record the reason first.** Write down:
-   - the incident or ticket reference;
-   - the reason for the change;
-   - the target appspace UUID and slug;
-   - the expected number of rows affected.
+Use a copy of `break-glass-fix.sql` for each incident. Edit only the statement marked `FIX`.
 
-2. **Confirm the target appspace** (as the migrator):
+1. **Record the reason.** Write the incident reference, the symptom, and the planned statement on the ticket before you
+   connect.
+2. **Confirm the appspace.** Look up the slug and UUID with the registry (read-only, run as the migrator):
 
    ```sql
-   SELECT appspace_id, slug, status
-     FROM appspaces_control.appspace_registry
-    WHERE slug = :'slug';
+   SELECT appspace_id, slug, status FROM appspaces_control.appspace_registry WHERE slug = '<slug>';
    ```
 
-3. **Connect as the migrator:**
+   Stop if no row or more than one row comes back.
+3. **Check the rows you expect to change.** Run the same `WHERE` clause as a SELECT. Note the count. Set
+   `expected_rows` to that count. If the count differs when the fix runs, the transaction rolls back.
+4. **Run the script.** Use your named DBA operator name and the ticket reference:
 
    ```bash
-   PGPASSWORD="$PG_MIGRATOR_PASSWORD" psql -X -h <host> -U appuser_migrator -d simplemultitenancy
+   psql -X -h <host> -U appuser_migrator -d simplemultitenancy \
+     -v operator='<named-dba>' -v ticket='INC-1234' -v reason='<one-line reason>' \
+     -v appspace='<appspace-uuid>' -v expected_rows=1 \
+     -v new_name='<corrected value>' -v row_id=42 \
+     -f break-glass-fix.sql
    ```
 
-4. **Open a transaction and set the appspace context** (transaction-local, so it ends at commit or rollback):
+   The script writes the INTENT row, runs the fix, checks the count, then writes the APPLIED row and commits. On a count
+   mismatch it rolls back and prints `ROLLED BACK`.
+5. **Read the output.** `COMMITTED: rows changed = n` means the fix is in. `ROLLED BACK` means nothing changed and no
+   audit row exists. Fix the inputs and run again, or stop and escalate.
+6. **Check the audit trail.** As the migrator, confirm the two rows (INTENT, APPLIED) for this ticket:
 
    ```sql
-   BEGIN;
-   SELECT set_config('app.current_appspace', '<appspace-uuid>', true);
+   SELECT occurred_at, operator, outcome, rows_affected, statement_or_ticket
+   FROM appspaces_control.break_glass_audit
+   WHERE statement_or_ticket = '<ticket>'
+   ORDER BY id;
    ```
 
-   Note: setting this value does not by itself let the migrator see rows. See blocker 1.
+7. **Record the outcome on the ticket.** Record the committed or rolled-back result, the row count, and the time. For
+   a rolled-back attempt, record the attempt and the reason it failed. This is the only record of a rolled-back attempt.
+8. **Check the service.** Confirm the app behaves correctly for the affected appspace. Check that other appspaces are
+   unaffected.
 
-5. **Make the smallest fix.** Run one statement with a `WHERE` clause that includes `appspace_id`, for example:
+## Not permitted
 
-   ```sql
-   UPDATE simple.simpleobject
-      SET name = '<corrected value>'
-    WHERE appspace_id = '<appspace-uuid>'
-      AND id = <id>;
-   ```
+- `ALTER TABLE ... DISABLE ROW LEVEL SECURITY`, `NO FORCE ROW LEVEL SECURITY`, or any change to a policy as part of a fix.
+- `SET ROLE` to the runtime role, or any role change.
+- Editing, deleting or truncating `appspaces_control.break_glass_audit`. The triggers reject it. Do not try to get
+  around them.
+- Setting `app.current_appspace` in a session that is not part of a break-glass transaction. This does not open access
+  on its own, but it must not be used.
+- Changes to other appspaces' data beyond the statement recorded in the audit row.
 
-   Check the row count against the expected value from step 1. If it differs, run `ROLLBACK;`.
+## Review (after the incident)
 
-6. **Write the audit row in the same transaction.** Target: the append-only audit table from the identity section,
-   step 8. **That table does not exist yet (blocker 2).** Once it exists, the row must hold:
+Within five working days, a second person who was not part of the fix reviews:
 
-   | Field | Value |
-   |---|---|
-   | operator | `DBA` (the action's operator, per the plan) |
-   | action | `BREAK_GLASS_SQL` |
-   | target appspace | UUID and slug |
-   | reason | the reason and ticket reference from step 1 |
-   | statement | the SQL that changed the data (or a reference to this session) |
-   | rows affected | the count from step 5 |
-   | client address | the DBA workstation or bastion address |
-   | result | `COMMITTED` or `ROLLED_BACK` |
-   | time | the commit time (UTC) |
+- The audit rows for the ticket: INTENT, APPLIED, `rows_affected`, `operator`.
+- The ticket, including any rolled-back attempts.
+- Whether the fix was the smallest one, and whether a permanent fix is needed in the application.
 
-   Do not commit without the audit row.
+Record the review date, reviewer and outcome in the plan's revision log.
 
-7. **Commit or roll back:**
+## Known limits
 
-   ```sql
-   COMMIT;   -- or ROLLBACK;
-   ```
-
-8. **Verify.** Re-run the check in step 2 and the data query from step 5. Confirm the change matches the intent.
-
-9. **Post-incident review.** Within the review period set by the incident process:
-   - compare the audit row with the ticket;
-   - confirm no other rows changed;
-   - record the review in the plan's revision log.
-
-## Known blockers
-
-### Blocker 1: the migrator cannot see or change appspace rows
-
-The policy `appspace_isolation_policy` on `simple.simpleobject` is `FOR ALL TO appuser_runtime`. The table has
-`FORCE ROW LEVEL SECURITY`, so the table owner (`appuser_migrator`) is subject to RLS. No policy applies to the
-migrator, so it gets no rows, and its `UPDATE` and `DELETE` match nothing. The plan records this result
-(phase 3, "Consequence"). Setting `app.current_appspace` does not change it, because the policy does not name the
-migrator.
-
-So step 5 cannot reach the data as written. Options, none chosen:
-
-- (a) The DBA sets the role for the fix with `SET ROLE appuser_runtime` (needs a grant from the migrator to the runtime
-  role, or a superuser session). The fix then runs as the runtime role, not the migrator. This departs from the
-  "run as migrator" rule and must be recorded as a decision.
-- (b) Add a second policy `TO appuser_migrator` with a narrow `USING` clause. This adds access for the migrator, so it is a
-  policy change, which the rules above forbid during an incident. It would need its own decision and review.
-- (c) Break-glass is not usable for row fixes. The fix is to correct the application, or to run a planned migration with
-  the appspace context set, outside an incident.
-
-Decision needed before this runbook is used.
-
-### Blocker 2: the audit table does not exist
-
-Identity section, step 8 (append-only audit table in a separate schema, not under RLS) is not built. Step 6 cannot
-write the required `BREAK_GLASS_SQL` row until the table exists. Until then, a break-glass action has no audit row,
-which the plan requires.
-
-## Change log
-
-- Draft created (runbook). Not reviewed. Not tested on a running database.
+- The migrator policy covers `simple.simpleobject` only. A fix to another table needs its own gated policy first, and
+  that is a new decision. Until then, a fix to another table is not covered by the gate.
+- The audit table records the transaction. The table does not record attempts that rolled back. The ticket does.
+- The operator name is typed by the DBA. It is recorded but not checked against an identity. Named accounts on the
+  bastion are the control.
