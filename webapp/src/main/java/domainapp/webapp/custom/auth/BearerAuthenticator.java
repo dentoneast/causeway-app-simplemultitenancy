@@ -8,12 +8,23 @@ import org.apache.causeway.applib.services.iactnlayer.InteractionContext;
 import org.apache.causeway.applib.services.user.UserMemento;
 import org.apache.causeway.core.security.authentication.AuthenticationRequest;
 import org.apache.causeway.core.security.authentication.Authenticator;
+import org.apache.causeway.extensions.secman.applib.user.dom.ApplicationUserRepository;
+import org.apache.causeway.extensions.secman.applib.user.dom.ApplicationUserStatus;
 
 /**
- * PILOT STUB. Accepts only {@link BearerAuthenticationRequest}, which is produced solely by the strategy.
+ * Accepts only {@link BearerAuthenticationRequest}, which is produced solely by the strategy from a verified token.
+ * <p>
+ * The verified subject must name an existing, unlocked Secman user. Otherwise the request is refused, so a token
+ * for an unknown subject never opens an interaction. There is no password check: the signature was verified upstream.
  */
 @Component
 class BearerAuthenticator implements Authenticator {
+
+    private final ApplicationUserRepository applicationUserRepository;
+
+    BearerAuthenticator(final ApplicationUserRepository applicationUserRepository) {
+        this.applicationUserRepository = applicationUserRepository;
+    }
 
     @Override
     public boolean canAuthenticate(final Class<? extends AuthenticationRequest> authenticationRequestClass) {
@@ -22,9 +33,15 @@ class BearerAuthenticator implements Authenticator {
 
     @Override
     public InteractionContext authenticate(final AuthenticationRequest request, final String code) {
-        var user = UserMemento.ofNameAndRoleNames(request.getName(), Stream.empty())
-                .withAuthenticationCode(code);
-        return InteractionContext.ofUserWithSystemDefaults(user);
+        var name = request.getName();
+        if (name == null) {
+            return null;
+        }
+        return applicationUserRepository.findByUsername(name)
+                .filter(appUser -> ApplicationUserStatus.isUnlocked(appUser.getStatus()))
+                .map(appUser -> InteractionContext.ofUserWithSystemDefaults(
+                        UserMemento.ofNameAndRoleNames(name, Stream.empty()).withAuthenticationCode(code)))
+                .orElse(null);
     }
 
     @Override

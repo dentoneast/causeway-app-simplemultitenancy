@@ -13,6 +13,8 @@
 --      migrator) and sets default privileges, so tables Flyway creates later are granted automatically.
 --   2. After Flyway migrations. Grants on existing objects, including the public.sequence table
 --      that the EclipseLink sequencing uses, need those objects to exist. Safe to re-run.
+--   3. Before the migrator's first Flyway run on an existing database (step 8 hands ownership to the migrator).
+--      Running it again after Flyway is harmless.
 --
 -- Note: public.flyway_schema_history is deliberately NOT granted to the runtime role.
 --
@@ -93,4 +95,29 @@ WHERE seq IS NOT NULL
 
 SELECT format('GRANT EXECUTE ON FUNCTION appspaces_control.func_resolve_appspace(text) TO %I', :'runtime_role')
 WHERE to_regprocedure('appspaces_control.func_resolve_appspace(text)') IS NOT NULL
+\gexec
+
+-- 8. Ownership handover to the migrator. Before the split, the application ran as a superuser, so existing
+--    tables and sequences in the application schemas are owned by that login. Flyway, which runs as the migrator,
+--    must own them to alter them. Objects already owned by the migrator are not touched.
+--    Owner changes are not visible to the runtime role's grants, which stay as they are.
+SELECT format('ALTER TABLE %I.%I OWNER TO %I', schemaname, tablename, :'migrator_role')
+FROM pg_tables
+WHERE schemaname IN (SELECT name FROM app_schemas UNION ALL SELECT 'appspaces_control') AND tableowner <> :'migrator_role'
+ORDER BY schemaname, tablename
+\gexec
+
+SELECT format('ALTER SEQUENCE %I.%I OWNER TO %I', schemaname, sequencename, :'migrator_role')
+FROM pg_sequences
+WHERE schemaname IN (SELECT name FROM app_schemas UNION ALL SELECT 'appspaces_control') AND sequenceowner <> :'migrator_role'
+ORDER BY schemaname, sequencename
+\gexec
+
+SELECT format('ALTER TABLE public.sequence OWNER TO %I', :'migrator_role')
+WHERE to_regclass('public.sequence') IS NOT NULL
+\gexec
+
+-- Flyway's history table, written by the migrator on every run. Still not granted to the runtime role.
+SELECT format('ALTER TABLE public.flyway_schema_history OWNER TO %I', :'migrator_role')
+WHERE to_regclass('public.flyway_schema_history') IS NOT NULL
 \gexec

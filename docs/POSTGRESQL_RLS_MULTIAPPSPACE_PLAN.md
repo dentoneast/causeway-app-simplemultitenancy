@@ -152,6 +152,34 @@ An **appspace slug** is the URL-safe, unique name for an appspace (used as a sub
     `appuser_runtime` (step 4), and add dynamic `search_path` (step 5). Confirmed: no dynamic datasource selection at
     this time. Dynamic schema work stays off.
   - Scratch containers `bg-pg-scratch` and `bg-mssql-scratch` stopped after the checks (not removed).
+- 9 Dec 2026, plan steps 3, 4 and 5 implemented, built and tested on the live stack.
+  - Step 3 (token verification): `PilotTokenVerifier` is removed. `auth/BearerTokenVerifier` accepts only RS256 tokens
+    whose signature verifies against the JWKS at `causeway.auth.bearer.jwk-set-uri`. It checks `iss`, `aud`, `exp`,
+    `sub` and a canonical lower-case `appspace_id`. If the JWKS URI, issuer or audience is unset, every token is refused.
+    `BearerAuthenticator` accepts only an unlocked Secman user named by the verified subject. Unit tests:
+    `BearerTokenVerifier_Test` (12). Live check against a local JWKS on port 8099, with issuer `https://idp.test/` and
+    audience `simplemultitenancy-api` (the fixture is in `/tmp`, not in the repository): valid token for `sven`
+    returns 200; no token, expired, wrong issuer, wrong audience, missing or bad `appspace_id`, HS256, unknown key ID
+    and bad signature return 401; a valid signature for an unknown subject returns 401 (refused by the Secman check).
+    A locked user was not tested live, because no locked user exists. The bearer settings come from the shell
+    environment, not from `.env`.
+  - Step 4 (datasource split): the app connects as `appuser_runtime` and Flyway runs as `appuser_migrator`
+    (`spring.flyway.user`). `03-grants.sql` step 8 hands ownership of the tenant schemas, `appspaces_control`,
+    `public.sequence` and `flyway_schema_history` to the migrator. Migration
+    `V2026.12.09.10.10__grant_public_sequence_runtime.sql` was installed as the migrator (success). Isolation probe as
+    the runtime role, in a rolled-back transaction: each appspace sees only its own row, and an empty context sees none.
+  - Step 5 (appspace context and search path): `AppspaceSessionListener` sets `app.current_appspace` and `search_path`
+    on connection acquire, and resets both on release. This differs from phase 5 item 1 (transaction-local
+    `set_config`, `SET LOCAL`). The session-scoped form is used because EclipseLink runs some reads in autocommit, where
+    a transaction-local setting does not apply. The search path is validated against a plain-identifier pattern and
+    defaults to `simple, public` (`eclipselink.appspace.search-path`). Entities still carry `@Table(schema = "simple")`,
+    so changing the search path does not move tables. Per-appspace schemas stay deferred. Dynamic datasource selection
+    is not included (user decision). Unit tests: `AppspaceSessionListener_Test` (12).
+  - Build: `docker compose up -d --build app` built the image, but the running container kept the old image. A
+    `--force-recreate` replaced it. The jar contains `BearerTokenVerifier` and `AppspaceSessionListener` and no
+    `PilotTokenVerifier`. Startup: `Started SimpleApp in 35.758 seconds`, no errors.
+  - Not done: step 6 (SQL Server migration `V2026.12.05.10.10` check, Jib build) and step 7 (`rename-verify` stack
+    check). See "Open items".
 
 ## Outcome of this phase
 
@@ -900,8 +928,10 @@ All 15 items in the decision table are closed (decided 8 Dec 2026). The table an
 
 Still open. These are build work, not decisions:
 
-- Dynamic schema build (`search_path` per transaction, static default, configurable). Designed but not built (section
-  "Making the schema dynamic").
+- Dynamic schema: `search_path` is built per connection with a configurable default (9 Dec 2026, step 5). Per-appspace
+  schemas are not built (section "Making the schema dynamic").
+- Plan steps 6 and 7 (9 Dec 2026): SQL Server migration `V2026.12.05.10.10` check, Jib build, and removal of any leftover
+  `rename-verify` stack are not done.
 - The `SQLSERVER` profile is unchanged and is not covered by this plan.
 - Deferred (9 Dec 2026): SQL Server break-glass audit has no TRUNCATE trigger and no role split. Not covered by the
   break-glass runbook, which is PostgreSQL only.

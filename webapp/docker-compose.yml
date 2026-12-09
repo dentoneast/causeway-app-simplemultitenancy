@@ -42,8 +42,15 @@ services:
       SPRING_PROFILES_ACTIVE: POSTGRESQL
       POSTGRES_HOST: postgres
       POSTGRES_PORT: 5432
-      POSTGRES_USER: ${POSTGRES_USER:-simpleapp}
-      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?set POSTGRES_PASSWORD in .env}
+      # Runtime login (RLS applies, owns nothing). Flyway uses the migrator login below.
+      POSTGRES_USER: ${PG_RUNTIME_ROLE:-appuser_runtime}
+      POSTGRES_PASSWORD: ${PG_RUNTIME_PASSWORD:?set PG_RUNTIME_PASSWORD in .env}
+      FLYWAY_USER: ${PG_MIGRATOR_ROLE:-appuser_migrator}
+      FLYWAY_PASSWORD: ${PG_MIGRATOR_PASSWORD:?set PG_MIGRATOR_PASSWORD in .env}
+      # Bearer token verification (RS256 JWT). Left empty, every bearer token is refused.
+      CAUSEWAY_AUTH_BEARER_JWK_SET_URI: ${BEARER_JWK_SET_URI:-}
+      CAUSEWAY_AUTH_BEARER_ISSUER: ${BEARER_ISSUER:-}
+      CAUSEWAY_AUTH_BEARER_AUDIENCE: ${BEARER_AUDIENCE:-}
     ports:
       - "8080:8080"
 

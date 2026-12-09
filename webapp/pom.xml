@@ -88,6 +88,19 @@
             <artifactId>simplemultitenancy-module-simple</artifactId>
         </dependency>
 
+        <!-- bearer token verification (RS256, JWKS). 10.0.2 fixes CVE-2023-52428 and CVE-2025-53864. -->
+        <dependency>
+            <groupId>com.nimbusds</groupId>
+            <artifactId>nimbus-jose-jwt</artifactId>
+            <version>10.0.2</version>
+        </dependency>
+
+        <dependency>
+            <groupId>org.junit.jupiter</groupId>
+            <artifactId>junit-jupiter</artifactId>
+            <scope>test</scope>
+        </dependency>
+
         <!-- causeway -->
         <dependency>
             <groupId>org.apache.causeway.mavendeps</groupId>
