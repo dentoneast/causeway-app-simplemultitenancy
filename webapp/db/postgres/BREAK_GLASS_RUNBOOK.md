@@ -1,8 +1,10 @@
 # Break-glass runbook (PostgreSQL)
 
 Plan reference: `docs/POSTGRESQL_RLS_MULTIAPPSPACE_PLAN.md`, "Break-glass (open item 7)". Decision: option (i), with
-the controls below. Scope: the PostgreSQL profile only. The SQL Server audit table exists, but this procedure is not
-written for SQL Server.
+the controls below. Scope: the PostgreSQL profile only. The SQL Server audit table exists in schema `appspaces_control`
+(confirmed 9 Dec 2026), but this procedure is not written for SQL Server. Deferred gaps on SQL Server: no TRUNCATE
+trigger, and no role split (the trigger rejects UPDATE and DELETE for every login, but TRUNCATE is not covered, so
+TRUNCATE rights on that schema must be limited to DBAs).
 
 ## Definition
 

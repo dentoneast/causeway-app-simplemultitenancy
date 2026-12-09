@@ -139,6 +139,19 @@ An **appspace slug** is the URL-safe, unique name for an appspace (used as a sub
   (27 of 27 checks: gate, rollback, append-only, runtime denial) and scratch SQL Server 2022 (10 of 10 checks). Known
   gaps: the SQL Server profile has no TRUNCATE trigger and no role split; a rolled-back attempt leaves no audit row, so
   it is recorded on the ticket.
+- 9 Dec 2026, decisions recorded (user confirmed):
+  - SQL Server audit table schema: `appspaces_control` (confirmed; the migration already uses it).
+  - Live database: the break-glass migrations are applied to `simplemultitenancy-postgres-1`. The app service was rebuilt
+    and restarted with `docker compose up -d --build app` from `webapp/`, so Flyway applied `V2026.12.09.10.00` and
+    `V2026.12.09.10.05` at startup (both `success = t` in `flyway_schema_history`, ranks 10 and 11). Then
+    `04-verify.sql` passed on the live database (migrator SELECT and INSERT only on the audit table, runtime denied,
+    both triggers enabled, both policies present).
+  - SQL Server TRUNCATE gap and missing role split: documented and deferred. The runbook states the gap and the
+    DBA-only TRUNCATE rule. Not fixed in this phase.
+  - Remaining plan steps are unchanged: replace `PilotTokenVerifier` (step 3), split the datasources to
+    `appuser_runtime` (step 4), and add dynamic `search_path` (step 5). Confirmed: no dynamic datasource selection at
+    this time. Dynamic schema work stays off.
+  - Scratch containers `bg-pg-scratch` and `bg-mssql-scratch` stopped after the checks (not removed).
 
 ## Outcome of this phase
 
@@ -890,6 +903,8 @@ Still open. These are build work, not decisions:
 - Dynamic schema build (`search_path` per transaction, static default, configurable). Designed but not built (section
   "Making the schema dynamic").
 - The `SQLSERVER` profile is unchanged and is not covered by this plan.
+- Deferred (9 Dec 2026): SQL Server break-glass audit has no TRUNCATE trigger and no role split. Not covered by the
+  break-glass runbook, which is PostgreSQL only.
 
 ## Resolved open items
 
@@ -950,7 +965,8 @@ transaction by an INTENT audit row, uses the smallest fix, and never disables RL
 
 **Implementation (9 Dec 2026).** Runbook: `webapp/db/postgres/BREAK_GLASS_RUNBOOK.md`. Script:
 `webapp/db/postgres/break-glass-fix.sql`. Database controls: migrations `V2026.12.09.10.00` (audit table, both
-profiles) and `V2026.12.09.10.05` (gated migrator policy, PostgreSQL). The procedure is limited to the PostgreSQL profile.
+profiles) and `V2026.12.09.10.05` (gated migrator policy, PostgreSQL). Applied to the live PostgreSQL database on 9 Dec
+2026 (see the revision log). The procedure is limited to the PostgreSQL profile.
 The migrator policy covers `simple.simpleobject` only. The runbook and this section are reviewed after each use.
 
 ### Earlier resolved items
