@@ -65,7 +65,7 @@ An **appspace slug** is the URL-safe, unique name for an appspace (used as a sub
   current baseline.
 - `webapp/Dockerfile` aligned to Java 17 (`maven:3.9-eclipse-temurin-17`, `eclipse-temurin:17-jre`), matching the
   build target. Not yet built with Docker.
-- Jib base image in `webapp/pom.xml` aligned to `eclipse-temurin:17-jdk-alpine`. Not yet built.
+- Jib base image in `webapp/pom.xml` aligned to `eclipse-temurin:17-jdk-alpine`. Built locally on 9 Dec 2026 (step 6).
 - Tenancy storage model analysed (shared schema with RLS, schema per appspace, database per appspace). Shared schema
   kept as default; the other two are recorded as options, not implemented. Checked: `SimpleObject` hard-codes its
   schema via `@Table(schema = SimpleModule.SCHEMA)`.
@@ -178,8 +178,17 @@ An **appspace slug** is the URL-safe, unique name for an appspace (used as a sub
   - Build: `docker compose up -d --build app` built the image, but the running container kept the old image. A
     `--force-recreate` replaced it. The jar contains `BearerTokenVerifier` and `AppspaceSessionListener` and no
     `PilotTokenVerifier`. Startup: `Started SimpleApp in 35.758 seconds`, no errors.
-  - Not done: step 6 (SQL Server migration `V2026.12.05.10.10` check, Jib build) and step 7 (`rename-verify` stack
-    check). See "Open items".
+  - Step 6 (verification of untested parts, 9 Dec 2026):
+    - SQL Server: on a new scratch database in `bg-mssql`, the migrations ran in Flyway order (`V2020.01.20.14.10`,
+      `V2020.01.20.14.14`, then a legacy row, then `V2026.12.05.10.10` and `V2026.12.09.10.00`). No errors. The legacy
+      row was backfilled to `00000000-0000-0000-0000-000000000001`. `appspace_id` is `uniqueidentifier NOT NULL`. The
+      break-glass table and the append-only trigger exist. The scratch database was dropped.
+    - Dockerfile: `docker build -f webapp/Dockerfile` succeeded (`BUILD SUCCESS`). The jar contains
+      `BearerTokenVerifier` and `AppspaceSessionListener`, and no `PilotTokenVerifier`.
+    - Jib: `REVISION=s6-local mvn -pl webapp -Ddocker -Dspring.profiles.active=POSTGRESQL package jib:dockerBuild`
+      succeeded and tagged the image locally. Nothing was pushed to `docker.io`. The image contains the same classes
+      and the SQL Server migrations.
+    - Not done: step 7 (`rename-verify` stack check). See "Open items".
 
 ## Outcome of this phase
 
@@ -930,8 +939,9 @@ Still open. These are build work, not decisions:
 
 - Dynamic schema: `search_path` is built per connection with a configurable default (9 Dec 2026, step 5). Per-appspace
   schemas are not built (section "Making the schema dynamic").
-- Plan steps 6 and 7 (9 Dec 2026): SQL Server migration `V2026.12.05.10.10` check, Jib build, and removal of any leftover
-  `rename-verify` stack are not done.
+- Plan step 6 (9 Dec 2026): done (see the revision log). The Jib build is local only; the push to `docker.io` is not
+  done and needs registry credentials.
+- Plan step 7 (9 Dec 2026): removal of any leftover `rename-verify` stack is not confirmed.
 - The `SQLSERVER` profile is unchanged and is not covered by this plan.
 - Deferred (9 Dec 2026): SQL Server break-glass audit has no TRUNCATE trigger and no role split. Not covered by the
   break-glass runbook, which is PostgreSQL only.
