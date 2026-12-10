@@ -188,7 +188,10 @@ An **appspace slug** is the URL-safe, unique name for an appspace (used as a sub
     - Jib: `REVISION=s6-local mvn -pl webapp -Ddocker -Dspring.profiles.active=POSTGRESQL package jib:dockerBuild`
       succeeded and tagged the image locally. Nothing was pushed to `docker.io`. The image contains the same classes
       and the SQL Server migrations.
-    - Not done: step 7 (`rename-verify` stack check). See "Open items".
+    - Step 7 (9 Dec 2026): `docker compose -p rename-verify ps -a` lists no services, and no `rename-verify`
+      containers are running. Confirmed absent by the user.
+    - Decisions (9 Dec 2026, user): Jib push to `docker.io` deferred (needs registry credentials and a publish
+      decision). SQL Server TRUNCATE trigger and role split deferred, as recorded in the break-glass runbook.
 
 ## Outcome of this phase
 
@@ -939,12 +942,13 @@ Still open. These are build work, not decisions:
 
 - Dynamic schema: `search_path` is built per connection with a configurable default (9 Dec 2026, step 5). Per-appspace
   schemas are not built (section "Making the schema dynamic").
-- Plan step 6 (9 Dec 2026): done (see the revision log). The Jib build is local only; the push to `docker.io` is not
-  done and needs registry credentials.
-- Plan step 7 (9 Dec 2026): removal of any leftover `rename-verify` stack is not confirmed.
+- Plan step 6 (9 Dec 2026): done (see the revision log). The Jib build is local only. The push to `docker.io` is
+  deferred by decision (9 Dec 2026).
+- Plan step 7 (9 Dec 2026): done. The `rename-verify` stack is absent.
 - The `SQLSERVER` profile is unchanged and is not covered by this plan.
-- Deferred (9 Dec 2026): SQL Server break-glass audit has no TRUNCATE trigger and no role split. Not covered by the
-  break-glass runbook, which is PostgreSQL only.
+- Deferred (9 Dec 2026, decided by user): SQL Server break-glass audit has no TRUNCATE trigger and no role split.
+  Not covered by the break-glass runbook, which is PostgreSQL only.
+- Deferred (9 Dec 2026, decided by user): Jib push to `docker.io`.
 
 ## Resolved open items
 
