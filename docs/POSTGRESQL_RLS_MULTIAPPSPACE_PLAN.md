@@ -192,6 +192,9 @@ An **appspace slug** is the URL-safe, unique name for an appspace (used as a sub
       containers are running. Confirmed absent by the user.
     - Decisions (9 Dec 2026, user): Jib push to `docker.io` deferred (needs registry credentials and a publish
       decision). SQL Server TRUNCATE trigger and role split deferred, as recorded in the break-glass runbook.
+- 11 Dec 2026: analysis of multi-tenancy without entity code added as "Phase 5 pre-work" (before "Open items"). No code
+  changed. The EclipseLink shared-cache test is deferred by user decision. A correction to the 11 Dec answer is recorded
+  there: a column default is not in place (phase 3 chose no default).
 
 ## Outcome of this phase
 
@@ -933,6 +936,41 @@ Requirements from the user (7 Dec 2026):
 - Dynamic schema: option 1 (`search_path` per transaction) is the design. The EclipseLink spike (option 2) is done and
   not viable (7 Dec 2026). Dynamic work must not start before the schema-per-appspace option is needed.
 
+## Phase 5 pre-work: multi-tenancy without entity code (analysis, 11 Dec 2026)
+
+Status: analysis only. No code changed. The EclipseLink shared-cache test is deferred by user decision (11 Dec 2026).
+
+Question: can the current approach isolate appspaces without changing entity classes?
+
+| Concern | Covered without entity changes? | Basis | Gap |
+|---|---|---|---|
+| Row reads | Yes | `appspace_isolation_policy` with `FORCE` on `simple.simpleobject` applies to every runtime query (EclipseLink, GraphQL, raw JDBC). | Each new appspace table needs the same policy in a migration. |
+| Connection context | Yes | `AppspaceSessionListener` is registered in `application-POSTGRESQL.properties`. Empty context matches no rows. | The appspace value still comes from the default appspace until the request source is wired (phase 5 item 1). |
+| Row writes into another appspace | Refused, not stored | `WITH CHECK` refuses a write whose `appspace_id` differs from the context. | `SimpleObject` maps `appspace_id` to the default appspace on persist (interim fix). An insert from appspace B is therefore refused by RLS, not stored under B. |
+| Unique constraints | Yes, for `SimpleObject` | Phase 3 keys include `appspace_id`. | Repeat for every new table. |
+| Entity discriminator (`@Multitenant`, `@TenantDiscriminatorColumn`) | No | Needs annotations on the entities. Without them, EclipseLink adds no `appspace_id` predicate. | RLS still filters rows, but index use is unverified (phase 7 `EXPLAIN`). |
+| Shared cache | No | The EclipseLink shared cache is per EntityManagerFactory, not per connection. `em.find` for an id loaded under appspace A can return that object under B without a query, so RLS is bypassed. | Test not run (deferred). A global persistence property (for example `eclipselink.cache.shared.default=false`) needs no entity change. A per-entity `@Cache` change does. |
+| Table schema | No | Entities hard-code `@Table(schema = "simple")`. `search_path` does not move tables. The EclipseLink schema-discriminator option is not viable (7 Dec 2026). | An `orm.xml` metadata override could redefine the schema without editing annotated classes. Untested. Needed only for schema-per-appspace. |
+
+Config-only options: the shared-cache property, and the `orm.xml` override (untested). The listener is already config-only.
+
+Correction to the 11 Dec answer: that answer listed a column `DEFAULT current_setting('app.current_appspace')::uuid` as
+already working. It is not. Phase 3 chose no default, so a missing appspace fails. Inserts currently depend on the
+interim entity default. A DB default would fix inserts without entity changes, but it reverses the phase 3 decision and
+needs a recorded decision first.
+
+Conclusion: the database layer (RLS, the `WITH CHECK` rule, constraints and connection context) isolates reads and
+writes without entity changes. Two places depend on ORM configuration: the shared cache (reads can leak across
+appspaces, so the cache test comes first) and the table schema (only for schema-per-appspace). The discriminator needs
+entity annotations.
+
+Order of checks when work resumes:
+1. Shared-cache test (deferred): load the same entity id under appspace A, then under B, on one EntityManagerFactory.
+   If B receives A's object, disable the shared cache globally, or isolate it, before relying on RLS for reads.
+2. Insert source decision: a DB default versus the entity-sourced `appspace_id` (see correction above).
+3. `EXPLAIN` check with `appspace_id` leading (phase 7).
+4. `orm.xml` schema spike, only if schema-per-appspace is required.
+
 ## Open items
 
 All 15 items in the decision table are closed (decided 8 Dec 2026). The table and the break-glass decision are now in
@@ -949,6 +987,8 @@ Still open. These are build work, not decisions:
 - Deferred (9 Dec 2026, decided by user): SQL Server break-glass audit has no TRUNCATE trigger and no role split.
   Not covered by the break-glass runbook, which is PostgreSQL only.
 - Deferred (9 Dec 2026, decided by user): Jib push to `docker.io`.
+- Deferred (11 Dec 2026, decided by user): EclipseLink shared-cache isolation test (Phase 5 pre-work, step 1). Reads
+  may cross appspaces through the cache until it is run and any fix is decided.
 
 ## Resolved open items
 
