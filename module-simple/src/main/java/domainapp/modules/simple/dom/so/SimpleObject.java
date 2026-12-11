@@ -10,6 +10,7 @@ import jakarta.inject.Named;
 import jakarta.persistence.AttributeOverride;
 import jakarta.persistence.AttributeOverrides;
 import jakarta.persistence.Column;
+import jakarta.persistence.Convert;
 import jakarta.persistence.Embedded;
 import jakarta.persistence.Entity;
 import jakarta.persistence.EntityListeners;
@@ -114,7 +115,10 @@ public class SimpleObject implements Comparable<SimpleObject>, CalendarEventable
      */
     static final UUID DEFAULT_APPSPACE_ID = UUID.fromString("00000000-0000-0000-0000-000000000001");
 
+    // The column is a native PostgreSQL uuid, which the driver returns as java.util.UUID. Causeway registers a global
+    // UUID converter that expects a String from the database, so the global converter is disabled for this column.
     @Column(name = "appspace_id", nullable = false, updatable = false)
+    @Convert(disableConversion = true)
     private UUID appspaceId;
 
     @PrePersist

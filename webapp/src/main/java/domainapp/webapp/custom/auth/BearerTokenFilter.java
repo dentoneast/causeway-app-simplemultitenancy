@@ -1,6 +1,7 @@
 package domainapp.webapp.custom.auth;
 
 import java.io.IOException;
+import java.util.Optional;
 
 import jakarta.servlet.Filter;
 import jakarta.servlet.FilterChain;
@@ -10,25 +11,43 @@ import jakarta.servlet.ServletResponse;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.springframework.core.Ordered;
 import org.springframework.core.annotation.Order;
+import org.springframework.dao.DataAccessException;
 import org.springframework.stereotype.Component;
 
+import domainapp.webapp.custom.appspace.AppspaceRequestContext;
+
 /**
- * Verifies a bearer token ahead of Causeway and publishes the verified user and appspace as request attributes.
- * A request with no bearer token passes through unauthenticated; a request with an invalid one gets 401.
+ * The single entry point for client requests (plan 4B, steps 3 and 4).
+ * <p>
+ * For every client path ({@code /restful/**}, {@code /graphql/**}, {@code /custom/**}, {@code /api/**}) a request must
+ * carry a bearer token that verifies, and its user and appspace must pass {@link AppspaceAccessGate}. Anything else is
+ * refused before Causeway runs (deny by default). Only then are the verified user and appspace published as request
+ * attributes, which the Restful Objects strategy, the GraphQL interceptor and the custom controllers read.
+ * <p>
+ * Every outcome for these paths writes an audit row. A request that cannot be audited is refused with 503.
+ * Other paths pass through unchanged.
  */
 @Component
 @Order(Ordered.HIGHEST_PRECEDENCE)
 public class BearerTokenFilter implements Filter {
 
+    /** Request attribute: the verified token subject (a Causeway user name). Set only by this filter. */
     public static final String VERIFIED_USER_ATTR = "auth.verifiedUser";
+    /** Request attribute: the verified appspace UUID. Set only by this filter. */
     public static final String VERIFIED_APPSPACE_ATTR = "auth.verifiedAppspace";
 
-    private final BearerTokenVerifier verifier;
+    private static final Logger log = LoggerFactory.getLogger(BearerTokenFilter.class);
 
-    public BearerTokenFilter(final BearerTokenVerifier verifier) {
+    private final BearerTokenVerifier verifier;
+    private final AppspaceAccessGate gate;
+
+    public BearerTokenFilter(final BearerTokenVerifier verifier, final AppspaceAccessGate gate) {
         this.verifier = verifier;
+        this.gate = gate;
     }
 
     @Override
@@ -37,17 +56,73 @@ public class BearerTokenFilter implements Filter {
         var httpRequest = (HttpServletRequest) request;
         var httpResponse = (HttpServletResponse) response;
 
-        var authorization = httpRequest.getHeader("Authorization");
-        if (httpRequest.getRequestURI().contains("/restful/")
-                && authorization != null && authorization.startsWith("Bearer ")) {
-            var verified = verifier.verify(authorization.substring("Bearer ".length()).trim());
+        // A thread binding from an earlier request on this thread must not reach this one.
+        AppspaceRequestContext.clear();
+
+        var path = pathWithinApplication(httpRequest);
+        if (!requiresBearer(path)) {
+            chain.doFilter(request, response);
+            return;
+        }
+
+        var client = httpRequest.getRemoteAddr();
+        try {
+            var verified = bearerToken(httpRequest).flatMap(verifier::verify);
             if (verified.isEmpty()) {
-                httpResponse.sendError(401, "invalid bearer token");
+                gate.refuseUnidentified("bearer token missing or invalid", path, client);
+                httpResponse.setHeader("WWW-Authenticate", "Bearer");
+                httpResponse.sendError(HttpServletResponse.SC_UNAUTHORIZED, "invalid bearer token");
                 return;
             }
-            httpRequest.setAttribute(VERIFIED_USER_ATTR, verified.get().user());
-            httpRequest.setAttribute(VERIFIED_APPSPACE_ATTR, verified.get().appspaceId());
+            var identity = verified.get();
+            var verdict = gate.decide(identity.user(), identity.appspaceId(), path, client);
+            if (!verdict.granted()) {
+                log.info("request refused for user {} in appspace {}: {}",
+                        identity.user(), identity.appspaceId(), verdict.reason());
+                // The reason is audited, not returned, so a client cannot probe which appspaces exist.
+                httpResponse.sendError(HttpServletResponse.SC_FORBIDDEN, "access denied");
+                return;
+            }
+            httpRequest.setAttribute(VERIFIED_USER_ATTR, identity.user());
+            httpRequest.setAttribute(VERIFIED_APPSPACE_ATTR, identity.appspaceId());
+        } catch (DataAccessException e) {
+            log.error("access check unavailable, refusing request: {}", e.getMessage());
+            httpResponse.sendError(HttpServletResponse.SC_SERVICE_UNAVAILABLE, "access check unavailable");
+            return;
         }
         chain.doFilter(request, response);
+    }
+
+    /**
+     * @return the verified user name of the current request, or empty when the request did not pass this filter
+     */
+    public static Optional<String> verifiedUser(final HttpServletRequest request) {
+        return request.getAttribute(VERIFIED_USER_ATTR) instanceof String name ? Optional.of(name) : Optional.empty();
+    }
+
+    /**
+     * @return true for the paths that only a verified bearer token may reach
+     */
+    static boolean requiresBearer(final String path) {
+        return path.equals("/restful") || path.startsWith("/restful/")
+                || path.equals("/graphql") || path.startsWith("/graphql/")
+                || path.startsWith("/custom/")
+                || path.startsWith("/api/");
+    }
+
+    private static Optional<String> bearerToken(final HttpServletRequest request) {
+        var authorization = request.getHeader("Authorization");
+        if (authorization == null || !authorization.startsWith("Bearer ")) {
+            return Optional.empty();
+        }
+        return Optional.of(authorization.substring("Bearer ".length()).trim());
+    }
+
+    private static String pathWithinApplication(final HttpServletRequest request) {
+        var uri = request.getRequestURI();
+        var context = request.getContextPath();
+        return context != null && !context.isEmpty() && uri.startsWith(context)
+                ? uri.substring(context.length())
+                : uri;
     }
 }

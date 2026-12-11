@@ -100,13 +100,7 @@ causeway:
             options: "info: false, pagingType: 'numbers'"
     graphql:
       api-variant: query_with_mutations_non_spec_compliant
-      authentication:
-        fallback:
-          username: sven
-          roles:
-            - simple-superuser
-            - foo
-            - bar
+      # No authentication fallback: a GraphQL request without a verified bearer token is refused (plan 4B).
 
   testing:
     fixtures:

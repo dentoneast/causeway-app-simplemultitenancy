@@ -101,6 +101,13 @@
             <scope>test</scope>
         </dependency>
 
+        <!-- MockHttpServletRequest and MockHttpServletResponse for the bearer and Admin UI filter tests (plan 4B) -->
+        <dependency>
+            <groupId>org.springframework</groupId>
+            <artifactId>spring-test</artifactId>
+            <scope>test</scope>
+        </dependency>
+
         <!-- causeway -->
         <dependency>
             <groupId>org.apache.causeway.mavendeps</groupId>

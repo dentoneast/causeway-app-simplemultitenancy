@@ -101,6 +101,10 @@ An **appspace slug** is the URL-safe, unique name for an appspace (used as a sub
 - Open for the fix: the app and Flyway still connect as `POSTGRES_USER` (`simpleapp`, a superuser). Superusers bypass RLS,
   so RLS is still not enforced in compose. Phase 6 (runtime and migrator datasource split) is still needed. The guarded
   in-migration `CREATE ROLE` option was not chosen.
+- 11 Dec 2026: live verification of the 4B auth work on the running compose stack (see "Live verification, 11 Dec 2026"
+  under step 8). Migration `V2026.12.11.10.00` (membership and access audit) applied. Bearer checks, membership revoke
+  and re-grant, and the audit table were run. The Basic-auth and Wicket expectations of the spike were not met; the
+  deviation is recorded there, and the spike expectations were not edited.
 - Rename verification (5 Dec 2026, port 8080): all status-code checks matched the spike (bearer 200, no header 401, wrong
   bearer 401, `/wicket/` 302, Basic 200 and 401). Not a full pass yet: the spoofed-header check needs a bearer token, and
   the body content and startup log were not checked. See the result under Phase 4B step 8.

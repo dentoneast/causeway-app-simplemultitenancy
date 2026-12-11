@@ -1,0 +1,63 @@
+package domainapp.webapp.custom.auth;
+
+import java.util.Optional;
+import java.util.UUID;
+
+import javax.sql.DataSource;
+
+import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.jdbc.core.PreparedStatementCallback;
+import org.springframework.jdbc.core.ResultSetExtractor;
+import org.springframework.stereotype.Component;
+
+/**
+ * PostgreSQL implementation of {@link AppspaceAccessStore}, over the runtime datasource.
+ * Membership and audit access go through the SECURITY DEFINER functions in {@code appspaces_control}.
+ */
+@Component
+class JdbcAppspaceAccessStore implements AppspaceAccessStore {
+
+    private final JdbcTemplate jdbc;
+
+    JdbcAppspaceAccessStore(final DataSource dataSource) {
+        this.jdbc = new JdbcTemplate(dataSource);
+    }
+
+    @Override
+    public boolean isUnlockedUser(final String username) {
+        return Boolean.TRUE.equals(jdbc.queryForObject(
+                "SELECT EXISTS (SELECT 1 FROM causewayextsecman.applicationuser"
+                        + " WHERE username = ? AND status = 'UNLOCKED')",
+                Boolean.class,
+                username));
+    }
+
+    @Override
+    public Optional<AppspaceAccess> lookup(final String username, final UUID appspaceId) {
+        final ResultSetExtractor<Optional<AppspaceAccess>> firstRow = rs -> rs.next()
+                ? Optional.of(new AppspaceAccess(rs.getBoolean("is_member"), rs.getString("appspace_status")))
+                : Optional.empty();
+        return jdbc.query(
+                "SELECT is_member, appspace_status FROM appspaces_control.func_check_access(?, ?)",
+                firstRow,
+                username,
+                appspaceId);
+    }
+
+    @Override
+    public void record(final AuditEntry entry) {
+        // SELECT of a void function returns one empty row, so execute() is used rather than update().
+        jdbc.execute(
+                "SELECT appspaces_control.func_record_access(?, ?, ?, ?, ?, ?, ?)",
+                (PreparedStatementCallback<Boolean>) ps -> {
+                    ps.setString(1, entry.username());
+                    ps.setObject(2, entry.appspaceId());
+                    ps.setString(3, entry.requestedPath());
+                    ps.setString(4, entry.outcome().name());
+                    ps.setString(5, entry.reason());
+                    ps.setString(6, entry.appspaceStatus());
+                    ps.setString(7, entry.clientAddress());
+                    return ps.execute();
+                });
+    }
+}

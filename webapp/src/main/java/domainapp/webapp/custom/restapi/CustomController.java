@@ -6,7 +6,9 @@ import java.util.Optional;
 import java.util.concurrent.Callable;
 
 import jakarta.inject.Inject;
+import jakarta.servlet.http.HttpServletRequest;
 
+import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.RestController;
 
@@ -19,6 +21,7 @@ import lombok.RequiredArgsConstructor;
 
 import domainapp.modules.simple.dom.so.SimpleObject;
 import domainapp.modules.simple.dom.so.SimpleObjects;
+import domainapp.webapp.custom.auth.BearerTokenFilter;
 
 @RestController
 @RequiredArgsConstructor(onConstructor_ = {@Inject})
@@ -28,10 +31,18 @@ class CustomController {
     private final TransactionalProcessor transactionalProcessor;
     private final SimpleObjects simpleObjects;
 
+    /**
+     * Runs as the verified user of the bearer token. The filter has already refused requests without one, so the
+     * 401 below is a second guard. The appspace is the verified one, through the connection context.
+     */
     @GetMapping("/custom/simpleObjects")
-    List<SimpleObject> all() {
-        return call("sven", simpleObjects::listAll)
-                .orElse(Collections.<SimpleObject>emptyList());
+    ResponseEntity<List<SimpleObject>> all(final HttpServletRequest request) {
+        var username = BearerTokenFilter.verifiedUser(request);
+        if (username.isEmpty()) {
+            return ResponseEntity.status(401).build();
+        }
+        return ResponseEntity.ok(call(username.get(), simpleObjects::listAll)
+                .orElse(Collections.<SimpleObject>emptyList()));
     }
 
     private <T> Optional<T> call(

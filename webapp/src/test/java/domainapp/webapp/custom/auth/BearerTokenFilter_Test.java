@@ -1,0 +1,186 @@
+package domainapp.webapp.custom.auth;
+
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNull;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Optional;
+import java.util.UUID;
+
+import org.junit.jupiter.api.Test;
+import org.springframework.dao.DataAccessResourceFailureException;
+import org.springframework.mock.web.MockHttpServletRequest;
+import org.springframework.mock.web.MockHttpServletResponse;
+
+import com.nimbusds.jose.jwk.source.JWKSource;
+import com.nimbusds.jose.proc.SecurityContext;
+
+import domainapp.webapp.custom.auth.AppspaceAccessStore.AppspaceAccess;
+import domainapp.webapp.custom.auth.AppspaceAccessStore.AuditEntry;
+import domainapp.webapp.custom.auth.AppspaceAccessStore.Outcome;
+
+class BearerTokenFilter_Test {
+
+    private static final String TOKEN = "good-token";
+    private static final String USER = "alice";
+    private static final UUID APPSPACE = UUID.fromString("76ca6779-40f8-4a9c-8847-ea58a5ad8c70");
+    private static final String CLIENT = "203.0.113.7";
+
+    /** Accepts exactly one token, and records the chain calls and the audit rows. */
+    private static final class Fixture {
+        final List<AuditEntry> audit = new ArrayList<>();
+        AppspaceAccess access = new AppspaceAccess(true, "ACTIVE");
+        RuntimeException failOnRecord;
+        int chainCalls;
+
+        final BearerTokenVerifier verifier = new BearerTokenVerifier("https://idp.test/", "causeway",
+                (JWKSource<SecurityContext>) null) {
+            @Override
+            public Optional<VerifiedToken> verify(final String token) {
+                return TOKEN.equals(token) ? Optional.of(new VerifiedToken(USER, APPSPACE)) : Optional.empty();
+            }
+        };
+
+        final AppspaceAccessStore store = new AppspaceAccessStore() {
+            @Override
+            public boolean isUnlockedUser(final String username) {
+                return true;
+            }
+
+            @Override
+            public Optional<AppspaceAccess> lookup(final String username, final UUID appspaceId) {
+                return Optional.of(access);
+            }
+
+            @Override
+            public void record(final AuditEntry entry) {
+                if (failOnRecord != null) {
+                    throw failOnRecord;
+                }
+                audit.add(entry);
+            }
+        };
+
+        final BearerTokenFilter filter = new BearerTokenFilter(verifier, new AppspaceAccessGate(store));
+
+        MockHttpServletResponse run(final MockHttpServletRequest request) throws Exception {
+            var response = new MockHttpServletResponse();
+            filter.doFilter(request, response, (req, res) -> chainCalls++);
+            return response;
+        }
+    }
+
+    private static MockHttpServletRequest request(final String path, final String authorization) {
+        var request = new MockHttpServletRequest("GET", path);
+        request.setRemoteAddr(CLIENT);
+        if (authorization != null) {
+            request.addHeader("Authorization", authorization);
+        }
+        return request;
+    }
+
+    @Test
+    void pathsOutsideClientApisPassThroughWithoutAudit() throws Exception {
+        var fixture = new Fixture();
+
+        fixture.run(request("/home", null));
+
+        assertEquals(1, fixture.chainCalls);
+        assertTrue(fixture.audit.isEmpty());
+    }
+
+    @Test
+    void requiresBearerForEveryClientPath() {
+        for (var path : List.of("/restful", "/restful/", "/restful/objects/x", "/graphql", "/graphql/x",
+                "/custom/simpleObjects", "/api/v1/anything")) {
+            assertTrue(BearerTokenFilter.requiresBearer(path), path);
+        }
+        for (var path : List.of("/wicket/", "/restfulx", "/graphiql", "/actuator/health", "/")) {
+            assertFalse(BearerTokenFilter.requiresBearer(path), path);
+        }
+    }
+
+    @Test
+    void missingTokenIsRefusedAndAudited() throws Exception {
+        var fixture = new Fixture();
+
+        var response = fixture.run(request("/restful/objects/x", null));
+
+        assertEquals(401, response.getStatus());
+        assertEquals(0, fixture.chainCalls);
+        assertEquals(Outcome.REFUSED, fixture.audit.get(0).outcome());
+        assertNull(fixture.audit.get(0).username());
+    }
+
+    @Test
+    void invalidTokenIsRefused() throws Exception {
+        var fixture = new Fixture();
+
+        var response = fixture.run(request("/graphql", "Bearer bad-token"));
+
+        assertEquals(401, response.getStatus());
+        assertEquals(0, fixture.chainCalls);
+    }
+
+    @Test
+    void nonBearerAuthorizationSchemeIsRefused() throws Exception {
+        var fixture = new Fixture();
+
+        var response = fixture.run(request("/restful/objects/x", "Basic c3ZlbjpwYXNz"));
+
+        assertEquals(401, response.getStatus());
+        assertEquals(0, fixture.chainCalls);
+    }
+
+    @Test
+    void validTokenForMemberPublishesVerifiedIdentity() throws Exception {
+        var fixture = new Fixture();
+        var request = request("/custom/simpleObjects", "Bearer " + TOKEN);
+
+        var response = fixture.run(request);
+
+        assertEquals(200, response.getStatus());
+        assertEquals(1, fixture.chainCalls);
+        assertEquals(USER, request.getAttribute(BearerTokenFilter.VERIFIED_USER_ATTR));
+        assertEquals(APPSPACE, request.getAttribute(BearerTokenFilter.VERIFIED_APPSPACE_ATTR));
+        assertEquals(Outcome.GRANTED, fixture.audit.get(0).outcome());
+    }
+
+    @Test
+    void verifiedTokenWithoutMembershipIsForbiddenAndDoesNotPublishIdentity() throws Exception {
+        var fixture = new Fixture();
+        fixture.access = new AppspaceAccess(false, "ACTIVE");
+        var request = request("/restful/objects/x", "Bearer " + TOKEN);
+
+        var response = fixture.run(request);
+
+        assertEquals(403, response.getStatus());
+        assertEquals(0, fixture.chainCalls);
+        assertNull(request.getAttribute(BearerTokenFilter.VERIFIED_USER_ATTR));
+        assertNull(request.getAttribute(BearerTokenFilter.VERIFIED_APPSPACE_ATTR));
+        assertEquals("no membership", fixture.audit.get(0).reason());
+    }
+
+    @Test
+    void auditUnavailableIsRefusedWith503() throws Exception {
+        var fixture = new Fixture();
+        fixture.failOnRecord = new DataAccessResourceFailureException("audit table unavailable");
+
+        var response = fixture.run(request("/graphql", "Bearer " + TOKEN));
+
+        assertEquals(503, response.getStatus());
+        assertEquals(0, fixture.chainCalls);
+    }
+
+    @Test
+    void verifiedUserReadsOnlyFromFilterAttribute() {
+        var request = new MockHttpServletRequest();
+        assertEquals(Optional.empty(), BearerTokenFilter.verifiedUser(request));
+
+        request.setAttribute(BearerTokenFilter.VERIFIED_USER_ATTR, USER);
+        assertEquals(Optional.of(USER), BearerTokenFilter.verifiedUser(request));
+    }
+}
