@@ -40,7 +40,7 @@ Run from this folder. Each step stops on the first error (`ON_ERROR_STOP`).
    psql -X -v ON_ERROR_STOP=1 -d "$APP_DB" -U "$PGUSER" -f 02-memberships.sql
    ```
 
-3. **Verify** (read-only). Expect `resolve_execute | registry_select | membership_select | plan_select` = `t | f | f | f`:
+3. **Verify** (read-only). Expect `check_access_execute | resolve_execute | registry_select | membership_select | plan_select` = `t | t | f | f | f`:
 
    ```bash
    psql -X -v ON_ERROR_STOP=1 -d "$APP_DB" -U "$PGUSER" -f 03-verify.sql

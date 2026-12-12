@@ -22,8 +22,9 @@ SELECT m.username, m.role, m.membership_version
  WHERE r.slug = :'slug'
  ORDER BY m.username;
 
-\echo '--- runtime role: resolver EXECUTE only, no direct registry or membership access (expect t, f, f, f)'
-SELECT has_function_privilege(:'runtime_role', 'appspaces_control.func_resolve_appspace(text)', 'EXECUTE') AS resolve_execute,
+\echo '--- runtime role: the bind path uses func_check_access; no direct registry, membership or plan access (expect t, t, f, f, f)'
+SELECT has_function_privilege(:'runtime_role', 'appspaces_control.func_check_access(text, uuid)', 'EXECUTE') AS check_access_execute,
+       has_function_privilege(:'runtime_role', 'appspaces_control.func_resolve_appspace(text)', 'EXECUTE') AS resolve_execute,
        has_table_privilege(:'runtime_role', 'appspaces_control.appspace_registry', 'SELECT') AS registry_select,
        has_table_privilege(:'runtime_role', 'appspaces_control.appspace_membership', 'SELECT') AS membership_select,
        has_table_privilege(:'runtime_role', 'appspaces_control.appspace_plan', 'SELECT') AS plan_select;
