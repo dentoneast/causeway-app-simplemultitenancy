@@ -48,3 +48,5 @@ create-db-schema.sql
 
 test.http
 node_modules
+# Generated provisioning output for appspaces (webapp/db/postgres/appspace-generate.sh)
+webapp/db/postgres/generated/
