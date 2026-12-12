@@ -97,6 +97,33 @@ So a user needs both:
 
 These roles are part of provisioning (section 8).
 
+### Appspace check per action (pilot, 12 Dec 2026)
+
+The gate in section 4 checks membership once per request. `AppspaceAuthorizor` also checks it on each action. Causeway
+calls one `Authorizor` for every member: `isVisible` hides a member, and `isUsable` disables it and blocks invocation.
+`AppspaceAuthorizorConfig` selects `AppspaceAuthorizor` with an `AuthorizorChooser`. Without the chooser, Causeway would
+use the first authorizor in the list.
+
+A visible or usable check is granted only when both hold:
+
+- Secman's authorizor (`AuthorizorSecman`) allows the member. Secman is asked first, so a Secman refusal makes no
+  database call.
+- When an appspace is bound to the work, the user has a membership in it. The binding is the verified `appspace_id`
+  from the bearer token. The lookup runs on every check, so a removed membership takes effect on the next action.
+
+When no appspace is bound, Secman alone decides. This covers internal work: the Quartz `SampleJob` (as `sven`) and the
+Admin UI. Client requests always carry a binding, because the filter refuses every client request without a valid token
+before Causeway runs. Refusing unbound work would stop `SampleJob`, which is why this rule exists.
+
+Not covered by this check:
+
+- Appspace roles. They are not built and have no schema column, so only membership is checked.
+- Appspace status and grace period. The gate checks these per request.
+- The `causeway.sudo` role and perspective members. Causeway lets them through without calling any authorizor. Client
+  users must not be given the sudo role. This is a provisioning rule, not enforced in code.
+
+A failed membership read propagates, so the member is not granted.
+
 ## 5. Row-level security (data level)
 
 The appspace binding also controls which rows the database returns.
@@ -251,6 +278,9 @@ Not verified: the `/custom/` endpoint under the same matrix, and cookie-based or
 ## 11. Known gaps
 
 - The identity source (IdP) is not chosen. Token issuance is not part of this app.
+- Appspace roles do not exist, so the per-action check (Phase 4B step 5) uses membership only. Unbound internal work
+  (`SampleJob`, Admin UI) is decided by Secman alone. The sudo role bypasses the check (a provisioning rule, not in code).
+  The per-action check has not been exercised live on a second appspace.
 - `external_subject` (IdP mapping) is not built. The pilot maps by `username` only.
 - Basic authentication is off, but the cookie and session behaviour of the Restful and GraphQL endpoints has not been tested.
 - The SQL Server equivalent (role split and TRUNCATE trigger) is not implemented.

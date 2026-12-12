@@ -39,7 +39,7 @@ Not in scope for this recipe: SQL Server TRUNCATE triggers and role split (defer
 | Registry of appspaces is in `appspaces_control`, not in the application schema | `49e7a55` (6 Dec 2026) | Done |
 | Runtime resolves an appspace only through `appspaces_control.func_resolve_appspace(slug)` and checks access only through `appspaces_control.func_check_access(username, appspace_id)` | Plan, Phase 2, Phase 4C and Phase 7 | Done |
 | Appspace is taken from a scoped access token (path option kept for multi-appspace views, header option rejected) | Plan, Phase 4 (decision record, no code) | Decided; token issuance (exchange endpoint) not built |
-| Causeway authority is not changed. Membership is checked by the bridge; Secman permissions still apply globally | Plan, Phase 4B | Partial (Authorizor not built, step 5) |
+| Causeway authority is not changed. Membership is checked by the bridge; Secman permissions still apply globally | Plan, Phase 4B | Pilot done (step 5 `AppspaceAuthorizor`; appspace roles not built) |
 | Admin UI (Wicket) is disabled for client deployments and enabled only with the `ADMIN_UI` Spring profile | `34420b4`, `0ea20fe`, `33ba497` | Done |
 | Basic auth is disabled for Restful Objects | `f234c1e` (7 Dec 2026) | Done (401 on the running app, 12 Dec) |
 | Local Secman identity for the pilot; no cross-appspace operator view by default | Plan, Phase 4B decisions (8 Dec) | Done as decided |
@@ -130,8 +130,8 @@ Status per step (from the plan, 12 Dec 2026 table; reproduced here as of 11 Dec 
 | 1 Spike | Done | None for the tested paths |
 | 2 Identity mapping | Done for the pilot | Exact, case-sensitive match of the token `sub` to the unique Secman `username`; locked and unknown users refused. `BearerAuthenticator_Test`. No `external_subject` (deferred until an external IdP) |
 | 3 Token filter | Done for the pilot | RS256/JWKS, `iss`, `aud`, `exp`, `sub`, `appspace_id` verified. Deny by default: unlisted paths return 404 and are audited. No membership version claim (decision 9: per-request lookup). `BearerTokenFilter_Test` |
-| 4 Causeway bridge | Partial | Appspace is cleared at the start of each request, not in `finally`; async hand-off not addressed |
-| 5 Appspace-aware Authorizor | Not built | No `Authorizor` class. Refusals come from `AppspaceAccessGate` |
+| 4 Causeway bridge | Done for the pilot | The filter binds the verified appspace with the identity and clears it in `finally`. Causeway's interaction filter owns the interaction. `BearerAuthenticator` is package-private (`bridgeIsNotVisibleOutsideThePackage`). No async code; `SampleJob` is outside the bridge. Not re-run live |
+| 5 Appspace-aware Authorizor | Done for the pilot | `AppspaceAuthorizor`, selected by the `AuthorizorChooser` in `AppspaceAuthorizorConfig`: Secman's answer AND membership in the bound appspace. Unbound work (Quartz job, Admin UI) is decided by Secman alone. No appspace roles yet. Sudo role and perspective members bypass it. `AppspaceAuthorizor_Test` |
 | 6 Close other paths | Partial | Basic is 401. Wicket is 404 without `ADMIN_UI`. Cookie behaviour not tested |
 | 7 Connection and RLS | Done for tested paths | A-then-B on `/custom`, `/graphql` (11 Dec) and `/restful` `listAll` (12 Dec) |
 | 8 Tests | Partial | Unit tests exist. Not built: automated Basic-refused test, bridge-unreachable test, cookie test |
@@ -243,15 +243,16 @@ To apply this recipe to another Causeway multi-module application:
 - `stringtype=unspecified` is needed for UUID binds through EclipseLink.
 - Causeway hides actions for users without roles, even with valid membership.
 - The shared EclipseLink cache can cross appspaces until the isolation test is run.
-- A `ThreadLocal` appspace binding must be cleared in a `finally`. Currently it is cleared at the start of each request
-  (step 4 gap).
+- A `ThreadLocal` appspace binding must be cleared in a `finally`. The filter does this (step 4, 12 Dec 2026).
 - `/wicket/` 404 is the expected default, not a bug.
 
 ## 8. Known gaps
 
-- Phase 4B steps 4 to 6 and 8 are partial (see the 4B table). Steps 2 and 3 are done for the pilot; `external_subject`
+- Phase 4B steps 6 and 8 are partial (see the 4B table). Steps 2 to 5 are done for the pilot; `external_subject`
   is deferred and the membership version claim is not used (decision 9).
-- Step 5 (appspace-aware Authorizor) is not built.
+- Appspace roles (identity section, step 7) are not built, so step 5 checks membership only. When no appspace is
+  bound (Quartz `SampleJob`, Admin UI), Secman alone decides; refusing unbound work would stop the job. The sudo role
+  and perspective members bypass the authorizor, so client users must not be given the sudo role.
 - Token issuance (exchange endpoint) is not built; the pilot token stub was replaced by JWKS verification (`91d5047`).
 - `webapp/.env.example` does not list the `CAUSEWAY_AUTH_BEARER_*` variables (not changed; documented in
   `docs/SECURITY_TOKEN_INFRASTRUCTURE.md`).
@@ -280,3 +281,12 @@ To apply this recipe to another Causeway multi-module application:
 - 12 Dec 2026: Phase 4B step 3 (token filter) done for the pilot. Deny by default: `BearerTokenFilter` refuses unlisted
   paths with 404 and audits them. Swagger UI is no longer public. Membership version not used (decision 9). Test:
   `BearerTokenFilter_Test`.
+- 12 Dec 2026: Phase 4B step 4 (Causeway bridge) done for the pilot. The filter binds the verified appspace when it
+  publishes the identity and clears it in a `finally` around the chain. Causeway's interaction filter owns the
+  interaction lifetime. `BearerAuthenticator` is package-private. Test: `BearerTokenFilter_Test` (15), and the
+  `bridgeIsNotVisibleOutsideThePackage` check in `BearerAuthenticator_Test` (7).
+- 12 Dec 2026: Phase 4B step 5 (appspace-aware Authorizor) done for the pilot. `AppspaceAuthorizor` returns Secman's
+  answer AND a membership check on the bound appspace. `AppspaceAuthorizorConfig` selects it with an
+  `AuthorizorChooser`. Design change from the first draft: unbound work is decided by Secman alone, because refusing
+  it would stop `SampleJob` and the Admin UI. Appspace roles are not built. Test: `AppspaceAuthorizor_Test` (11).
+  Webapp suite 80 pass; `ValidateDomainModel_IntegTest` and `Smoke_IntegTest` boot with the new beans. Not run live.

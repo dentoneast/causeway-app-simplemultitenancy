@@ -240,6 +240,11 @@ An **appspace slug** is the URL-safe, unique name for an appspace (used as a sub
   start of the next request). Causeway's interaction filter owns the interaction lifetime. `BearerAuthenticator` and its
   request type are package-private (test `bridgeIsNotVisibleOutsideThePackage`). Tests: `BearerTokenFilter_Test` (15 pass),
   `BearerAuthenticator_Test` (7 pass), webapp suite 69 pass. Not re-run live; the image is not rebuilt.
+- 12 Dec 2026: Phase 4B step 5 (appspace-aware Authorizor) done for the pilot. `AppspaceAuthorizor` returns Secman's
+  answer AND a membership check on the bound appspace; `AppspaceAuthorizorConfig` selects it with an
+  `AuthorizorChooser`. When no appspace is bound, Secman alone decides (the Quartz job and the Admin UI), because
+  refusing unbound work would stop the job. Appspace roles are not built. Tests: `AppspaceAuthorizor_Test` (11 pass),
+  webapp suite 80 pass, `ValidateDomainModel_IntegTest` and `Smoke_IntegTest` boot with the new beans. Not run live.
 
 ## Outcome of this phase
 
@@ -527,7 +532,7 @@ step is built; the gap is listed.
 | 2 Identity mapping | Done for the pilot (12 Dec 2026) | The token `sub` is matched exactly (case-sensitive) to the unique `username` of one `causewayextsecman.applicationuser` row; locked and unknown users are refused; the interaction uses the stored username. Unit tests: `BearerAuthenticator_Test` (6 pass). No `external_subject` column: it is deferred until an external IdP is adopted (open item 2). |
 | 3 Token filter | Done for the pilot (12 Dec 2026) | `BearerTokenVerifier` checks the RS256 signature (JWKS), `iss`, `aud`, `exp`, `sub` and `appspace_id`. Client paths (`/restful`, `/graphql`, `/custom`, `/api`) need a valid token. Deny by default: paths outside the client APIs and the public list are refused with 404 and audited. No membership version claim (decision 9: per-request lookup). `BearerTokenFilter_Test` (12 pass). |
 | 4 Causeway bridge | Done for the pilot (12 Dec 2026) | The filter binds the verified appspace with the verified identity and clears it in a `finally` around the chain. Causeway's Restful Objects interaction filter opens and closes the interaction. `BearerAuthenticator` and its request type are package-private (test `bridgeIsNotVisibleOutsideThePackage`). No async code in the webapp; the Quartz job runs as `sven` on the default appspace, outside the bridge. `BearerTokenFilter_Test` (15 pass), `BearerAuthenticator_Test` (7 pass). Not re-run live. |
-| 5 Appspace-aware Authorizor | Not built | There is no `Authorizor` class in the repo. Secman permissions apply globally. The appspace refusals in the matrix come from `AppspaceAccessGate`, not from an Authorizor. |
+| 5 Appspace-aware Authorizor | Done for the pilot (12 Dec 2026) | `AppspaceAuthorizor` is selected by `AppspaceAuthorizorConfig` (an `AuthorizorChooser`). It returns Secman's answer AND a membership check on the bound appspace, on every visible or usable check. Unbound work (the Quartz `SampleJob`, the Admin UI) is decided by Secman alone. Appspace roles (identity section, step 7) are not built. The sudo role and perspective members bypass it. `AppspaceAuthorizor_Test` (11 pass). Not re-run live. |
 | 6 Close the other paths | Partial | Basic auth is disabled (`f234c1e`, 7 Dec); 401 on the running app 12 Dec. GraphQL and REST run behind the filter. Wicket returns 404 without `ADMIN_UI` and 302 with it. Cookie behaviour is not tested. |
 | 7 Connection and RLS | Done for the tested paths | A-then-B on `/custom/simpleObjects` and `/graphql` (11 Dec) and on `/restful/.../listAll` (12 Dec). |
 | 8 Tests | Partial | Unit tests in `webapp/src/test/.../custom/auth` cover the filter, verifier, gate, strategy, bridge visibility and Admin UI gate. Live: cross-appspace isolation, refusal after revocation on the next request, and GRANTED and REFUSED audit rows. Not built: an automated test that Basic is refused, a test that the bridge is unreachable outside the filter, and a cookie test. |
@@ -627,6 +632,31 @@ step is built; the gap is listed.
    - Secman's permission for the feature allows the action.
    Appspace roles (identity section, step 7) are checked here. Secman roles stay global. Without this check, an admin
    in appspace A would have the same Causeway permissions in appspace B.
+
+   **Result (12 Dec 2026, pilot). Done for the pilot.**
+   - Selection: `AppspaceAuthorizorConfig` registers an `AuthorizorChooser` that picks `AppspaceAuthorizor`. Without a
+     chooser, Causeway's `AuthorizationManager` would use the first authorizor in the list, which is not a defined
+     choice.
+   - Check: `isVisible` and `isUsable` return Secman's answer AND, when an appspace is bound, a membership lookup for the
+     interaction user in that appspace (`AppspaceAccessStore.lookup`). Secman is asked first, so a Secman refusal makes
+     no database call.
+   - Unbound work: when no appspace is bound, Secman alone decides. This covers the Quartz `SampleJob` (`sven`, no
+     request) and the Admin UI (internal, no binding yet). The first draft refused unbound work. That would have
+     stopped `SampleJob` and greyed out the Admin UI, so it was changed. Client requests are always bound:
+     `BearerTokenFilter` refuses every client request without a valid token before Causeway runs, and binds the
+     verified appspace with the identity.
+   - Failure: a failed membership read propagates, so Causeway does not grant the member (fail closed).
+   - Not covered by this step: appspace status and grace period (checked per request by `AppspaceAccessGate`); appspace
+     roles (identity section, step 7, no schema column yet); and the sudo role `causeway.sudo` and perspective members,
+     which Causeway allows without calling any authorizor. Client users must not be given the sudo role. That is a
+     provisioning rule, not enforced in code.
+   - Cost: one membership query per visible or usable check. Not measured.
+   - Tests: `AppspaceAuthorizor_Test` (11 pass: grant, refuse non-member, refuse unknown appspace, Secman refusal, unbound
+     work, the user and appspace looked up, null user, Secman consulted first, failed read propagates, chooser selects
+     and fails when absent). Webapp suite: 80 pass. `ValidateDomainModel_IntegTest` and `Smoke_IntegTest` boot the
+     Spring context with the new beans (after `mvn -o install` of the webapp).
+   - Not run live: a denied action in a second appspace over REST and GraphQL. This is the remaining live check for
+     step 5 and belongs to step 8.
 
 6. **Close the other paths.**
    - **Restful Objects Basic auth:** disabled for client deployments. It is not used with the appspace token.
