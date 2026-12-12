@@ -121,6 +121,10 @@ An **appspace slug** is the URL-safe, unique name for an appspace (used as a sub
     returns 404 for `/wicket/`. The effect on `/restful` and `/graphql` was not re-tested after the revert.
   - Scope: the Admin UI is for internal operators only. Enabling it on a client-facing deployment is outside the
     Phase 4B decisions (Wicket disabled for client deployments).
+- Phase 4B status recorded (12 Dec 2026): the phase heading changed from "proposals, not implemented"; a per-step
+  status table was added. Step 7 is done for the tested paths, step 5 is not built, and steps 2, 3, 4, 6 and 8 are
+  partial. The `/restful/` pooled-connection case was run live. Basic auth returns 401 on the running app. The 5 and
+  6 Dec Basic rows are historical. No code was changed.
 - Rename verification (5 Dec 2026, port 8080): all status-code checks matched the spike (bearer 200, no header 401, wrong
   bearer 401, `/wicket/` 302, Basic 200 and 401). Not a full pass yet: the spoofed-header check needs a bearer token, and
   the body content and startup log were not checked. See the result under Phase 4B step 8.
@@ -485,13 +489,27 @@ Trade-offs to settle before implementation:
 - Membership is checked per request, or cached by a membership version claim. Per-request lookup is simpler and
   fine at modest scale.
 
-### Phase 4B: Causeway integration (proposals, not implemented)
+### Phase 4B: Causeway integration (partly implemented; status below)
 
 Causeway 3.6 (checked against the local artifacts) has an `Authenticator` and `Authorizor` SPI in
 `causeway-core-security`. The webapp excludes `causeway-security-spring` and Shiro, and authenticates users from the
 Secman user store (passwords). The Restful Objects viewer offers only Basic auth and session strategies, with no
 bearer-token strategy. Secman's `ApplicationUser`, `ApplicationRole` and `ApplicationPermission` are global. The
 steps below connect the token design (phase 4 and the identity section) to Causeway without changing its authority.
+
+**Status at 12 Dec 2026.** Checked against the code in `webapp/src` and the live checks below. "Partial" means part of the
+step is built; the gap is listed.
+
+| Step | Status | Evidence and gap |
+|---|---|---|
+| 1 Spike | Done | 5 Dec and 6 Dec (clean volume) runs. A query as a mapped user with the appspace UUID set was run live on 11 Dec. |
+| 2 Identity mapping | Partial | The token `sub` is looked up with `findByUsername` in `BearerAuthenticator`; locked users are refused. No `external_subject` column; IdP mapping is not built. |
+| 3 Token filter | Partial | `BearerTokenVerifier` checks the RS256 signature (JWKS), `iss`, `aud`, `exp`, `sub` and `appspace_id`. Client paths (`/restful`, `/graphql`, `/custom`, `/api`) need a valid token. Gap: no membership version; the membership is checked on every request instead. |
+| 4 Causeway bridge | Partial | `BearerAuthenticator` is package-private and accepts only the filter's request type. The strategy reads only the filter's attribute. Gap: the appspace is cleared at the start of each request, not in `finally`; async hand-off is not addressed. |
+| 5 Appspace-aware Authorizor | Not built | There is no `Authorizor` class in the repo. Secman permissions apply globally. The appspace refusals in the matrix come from `AppspaceAccessGate`, not from an Authorizor. |
+| 6 Close the other paths | Partial | Basic auth is disabled (`f234c1e`, 7 Dec); 401 on the running app 12 Dec. GraphQL and REST run behind the filter. Wicket returns 404 without `ADMIN_UI` and 302 with it. Cookie behaviour is not tested. |
+| 7 Connection and RLS | Done for the tested paths | A-then-B on `/custom/simpleObjects` and `/graphql` (11 Dec) and on `/restful/.../listAll` (12 Dec). |
+| 8 Tests | Partial | Unit tests in `webapp/src/test/.../custom/auth` cover the filter, verifier, gate, strategy and Admin UI gate. Live: cross-appspace isolation, refusal after revocation on the next request, and GRANTED and REFUSED audit rows. Not built: an automated test that Basic is refused, a test that the bridge is unreachable outside the filter, and a cookie test. |
 
 1. **Spike (before phase 5).** Confirm in the running webapp that:
    - a servlet or Spring filter ahead of Causeway can read and verify a bearer token;
@@ -513,9 +531,10 @@ steps below connect the token design (phase 4 and the identity section) to Cause
      A bearer token outside `/restful/` (`/wicket/`) is ignored and redirects to login (302).
    - **Fails closed, not tested for intent:** a request with two `Authorization` headers (Basic with wrong password,
      then Bearer) returns 401. The filter reads only the first header.
-   - **Regression:** Basic auth with the correct Secman password returns 200 and a wrong password returns 401. The
+    - **Regression (historical, 5 Dec; superseded by `f234c1e`, 7 Dec, which disabled Basic; 12 Dec live: 401):** Basic
+      auth with the correct Secman password returned 200 and a wrong password returned 401. The
      custom Secman `Authenticator` config is in effect; `causeway-security-spring` is absent from the runtime jar.
-   - **Not yet tested:** GraphQL on the bearer path (step 6), a mapped user that is not in the table, and the
+   - **Not yet tested (superseded 11 and 12 Dec; see the status table and the live verification below):** GraphQL on the bearer path (step 6), a mapped user that is not in the table, and the
      "done when" check (a query as a mapped user with the appspace UUID set). Those need the bridge and appspace
      provider from steps 2 to 4.
    - Caveat: the token table only has one entry, so mapping and unknown-subject behaviour are not exercised. The
@@ -652,7 +671,7 @@ is not in the repository. Bearer settings come from a compose override file in `
   `DataFetchingException` (app log: `hides[...listAll()] -> Not authorized to view`). This is Causeway authorization, not RLS.
   Alice was given `simple-superuser` and `causeway-ext-secman-user` (the roles `sven` holds) in
   `causewayextsecman.applicationuserroles`. This is test data, not a code change. The app was not rebuilt.
-- Matrix (`/tmp/jwt-verify/matrix.sh`, output in `matrix-results.txt`):
+- Matrix (`/tmp/jwt-verify/matrix.sh`, output in `matrix-results.txt`). The REST rows use `/custom/simpleObjects`, not `/restful/`:
 
   | Check | Expected | Observed |
   |---|---|---|
@@ -673,6 +692,11 @@ is not in the repository. Bearer settings come from a compose override file in `
   in `/tmp`, default config restored afterwards): `/wicket/` with the bearer returns 302 to `/wicket/signin`, and with no
   auth also 302 to `/wicket/signin`. Default config: `/wicket/` 404, `/restful/user` bearer 401, no auth 401.
   The 5 Dec spike run was on a build without the gate, so its 302 is the ADMIN_UI-profile result.
+- `/restful/` pooled-connection check (12 Dec 2026, bearer override in `/tmp`, default config restored afterwards):
+  `GET /restful/services/simple.SimpleObjects/actions/listAll/invoke` as alice. A (default) returned 200 with
+  "2 entries of Simple Object"; B (beta) returned 200 with "1 Simple Object"; A again returned 200 with "2 entries".
+  The counts match the seed. Names were not extracted from the body.
+- Default config after the check (12 Dec): bearer `/restful/user` 401, Basic `/restful/user` 401, `/wicket/` 404.
 - Audit: `appspaces_control.access_audit` has GRANTED and REFUSED rows for each path, with reasons `granted`, `no
   membership`, `appspace not active`, `user unknown or locked`, and `bearer token missing or invalid`.
 - Debug logging was enabled for one restart to find the GraphQL cause, then removed. The override was restored to its
