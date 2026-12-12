@@ -5,6 +5,7 @@ import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import java.lang.reflect.Modifier;
 import java.lang.reflect.Proxy;
 import java.util.Arrays;
 
@@ -67,6 +68,16 @@ class BearerAuthenticator_Test {
 
         assertTrue(authenticator.canAuthenticate(BearerAuthenticationRequest.class));
         assertFalse(authenticator.canAuthenticate(AuthenticationRequest.class));
+    }
+
+    /**
+     * Trust boundary (plan 4B, step 4): the bridge and its request type are package-private, so code outside the
+     * {@code auth} package cannot construct a pre-verified identity or name the authenticator.
+     */
+    @Test
+    void bridgeIsNotVisibleOutsideThePackage() {
+        assertFalse(Modifier.isPublic(BearerAuthenticator.class.getModifiers()));
+        assertFalse(Modifier.isPublic(BearerAuthenticationRequest.class.getModifiers()));
     }
 
     private static ApplicationUser user(final String username, final ApplicationUserStatus status) {

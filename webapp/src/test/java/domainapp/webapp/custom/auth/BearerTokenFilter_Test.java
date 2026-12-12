@@ -3,6 +3,7 @@ package domainapp.webapp.custom.auth;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNull;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.util.ArrayList;
@@ -18,6 +19,7 @@ import org.springframework.mock.web.MockHttpServletResponse;
 import com.nimbusds.jose.jwk.source.JWKSource;
 import com.nimbusds.jose.proc.SecurityContext;
 
+import domainapp.webapp.custom.appspace.AppspaceRequestContext;
 import domainapp.webapp.custom.auth.AppspaceAccessStore.AppspaceAccess;
 import domainapp.webapp.custom.auth.AppspaceAccessStore.AuditEntry;
 import domainapp.webapp.custom.auth.AppspaceAccessStore.Outcome;
@@ -216,5 +218,45 @@ class BearerTokenFilter_Test {
 
         request.setAttribute(BearerTokenFilter.VERIFIED_USER_ATTR, USER);
         assertEquals(Optional.of(USER), BearerTokenFilter.verifiedUser(request));
+    }
+
+    @Test
+    void verifiedAppspaceIsBoundForTheChainAndClearedAfterIt() throws Exception {
+        var fixture = new Fixture();
+        var seen = new ArrayList<Optional<UUID>>();
+
+        fixture.filter.doFilter(request("/custom/simpleObjects", "Bearer " + TOKEN), new MockHttpServletResponse(),
+                (req, res) -> seen.add(AppspaceRequestContext.verifiedAppspace()));
+
+        assertEquals(List.of(Optional.of(APPSPACE)), seen);
+        assertTrue(AppspaceRequestContext.verifiedAppspace().isEmpty());
+    }
+
+    @Test
+    void appspaceBindingIsClearedWhenTheChainFails() {
+        var fixture = new Fixture();
+
+        assertThrows(IllegalStateException.class, () -> fixture.filter.doFilter(
+                request("/graphql", "Bearer " + TOKEN), new MockHttpServletResponse(),
+                (req, res) -> {
+                    throw new IllegalStateException("chain failed");
+                }));
+
+        assertTrue(AppspaceRequestContext.verifiedAppspace().isEmpty());
+    }
+
+    @Test
+    void bindingLeftOnTheThreadDoesNotReachAnotherRequest() throws Exception {
+        var fixture = new Fixture();
+        var seen = new ArrayList<Optional<UUID>>();
+        AppspaceRequestContext.bind(APPSPACE);
+        try {
+            fixture.filter.doFilter(request("/", null), new MockHttpServletResponse(),
+                    (req, res) -> seen.add(AppspaceRequestContext.verifiedAppspace()));
+        } finally {
+            AppspaceRequestContext.clear();
+        }
+
+        assertEquals(List.of(Optional.<UUID>empty()), seen);
     }
 }

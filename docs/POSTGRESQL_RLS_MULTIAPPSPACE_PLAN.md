@@ -235,6 +235,11 @@ An **appspace slug** is the URL-safe, unique name for an appspace (used as a sub
   processes (root-owned, from exited containers) hold ports 15432 and 8080. Startup applied Flyway
   `V2026.12.12.10.00` to the live database (the 4C migration was not previously applied there). Restart Docker to clear
   the stale proxies, then use the normal compose ports.
+- 12 Dec 2026: Phase 4B step 4 (Causeway bridge) done for the pilot. The filter binds the verified appspace when it
+  publishes the identity, and clears the binding in a `finally` around the chain (before, it was cleared only at the
+  start of the next request). Causeway's interaction filter owns the interaction lifetime. `BearerAuthenticator` and its
+  request type are package-private (test `bridgeIsNotVisibleOutsideThePackage`). Tests: `BearerTokenFilter_Test` (15 pass),
+  `BearerAuthenticator_Test` (7 pass), webapp suite 69 pass. Not re-run live; the image is not rebuilt.
 
 ## Outcome of this phase
 
@@ -521,11 +526,11 @@ step is built; the gap is listed.
 | 1 Spike | Done | 5 Dec and 6 Dec (clean volume) runs. A query as a mapped user with the appspace UUID set was run live on 11 Dec. |
 | 2 Identity mapping | Done for the pilot (12 Dec 2026) | The token `sub` is matched exactly (case-sensitive) to the unique `username` of one `causewayextsecman.applicationuser` row; locked and unknown users are refused; the interaction uses the stored username. Unit tests: `BearerAuthenticator_Test` (6 pass). No `external_subject` column: it is deferred until an external IdP is adopted (open item 2). |
 | 3 Token filter | Done for the pilot (12 Dec 2026) | `BearerTokenVerifier` checks the RS256 signature (JWKS), `iss`, `aud`, `exp`, `sub` and `appspace_id`. Client paths (`/restful`, `/graphql`, `/custom`, `/api`) need a valid token. Deny by default: paths outside the client APIs and the public list are refused with 404 and audited. No membership version claim (decision 9: per-request lookup). `BearerTokenFilter_Test` (12 pass). |
-| 4 Causeway bridge | Partial | `BearerAuthenticator` is package-private and accepts only the filter's request type. The strategy reads only the filter's attribute. Gap: the appspace is cleared at the start of each request, not in `finally`; async hand-off is not addressed. |
+| 4 Causeway bridge | Done for the pilot (12 Dec 2026) | The filter binds the verified appspace with the verified identity and clears it in a `finally` around the chain. Causeway's Restful Objects interaction filter opens and closes the interaction. `BearerAuthenticator` and its request type are package-private (test `bridgeIsNotVisibleOutsideThePackage`). No async code in the webapp; the Quartz job runs as `sven` on the default appspace, outside the bridge. `BearerTokenFilter_Test` (15 pass), `BearerAuthenticator_Test` (7 pass). Not re-run live. |
 | 5 Appspace-aware Authorizor | Not built | There is no `Authorizor` class in the repo. Secman permissions apply globally. The appspace refusals in the matrix come from `AppspaceAccessGate`, not from an Authorizor. |
 | 6 Close the other paths | Partial | Basic auth is disabled (`f234c1e`, 7 Dec); 401 on the running app 12 Dec. GraphQL and REST run behind the filter. Wicket returns 404 without `ADMIN_UI` and 302 with it. Cookie behaviour is not tested. |
 | 7 Connection and RLS | Done for the tested paths | A-then-B on `/custom/simpleObjects` and `/graphql` (11 Dec) and on `/restful/.../listAll` (12 Dec). |
-| 8 Tests | Partial | Unit tests in `webapp/src/test/.../custom/auth` cover the filter, verifier, gate, strategy and Admin UI gate. Live: cross-appspace isolation, refusal after revocation on the next request, and GRANTED and REFUSED audit rows. Not built: an automated test that Basic is refused, a test that the bridge is unreachable outside the filter, and a cookie test. |
+| 8 Tests | Partial | Unit tests in `webapp/src/test/.../custom/auth` cover the filter, verifier, gate, strategy, bridge visibility and Admin UI gate. Live: cross-appspace isolation, refusal after revocation on the next request, and GRANTED and REFUSED audit rows. Not built: an automated test that Basic is refused, a test that the bridge is unreachable outside the filter, and a cookie test. |
 
 1. **Spike (before phase 5).** Confirm in the running webapp that:
    - a servlet or Spring filter ahead of Causeway can read and verify a bearer token;
@@ -593,6 +598,29 @@ step is built; the gap is listed.
    filter. It never accepts a user name from a request parameter, header or body. The bridge class is package-private
    to the filter, and a test checks that no other code path can call it. The filter sets the Causeway interaction and
    the appspace provider together, and clears both in `finally`. Async work receives the user and the UUID explicitly.
+
+   **Result (12 Dec 2026, pilot).** Done for the pilot.
+   - Identity: the filter publishes the verified user and appspace as request attributes, only after the access gate
+     grants the request (step 3). The strategy reads only the user attribute, which only the filter sets.
+   - Appspace provider: the filter binds the verified appspace to the thread (`AppspaceRequestContext.bind`) at the same
+     point it publishes the identity. The connection listener, the GraphQL user memento provider and the request
+     attribute all read the same verified value.
+   - Clearing: the filter clears the binding at the start of each request and in a `finally` around the whole chain.
+     Before this change it was cleared only at the start of the next request, so it could reach other work on the same
+     thread. This was the gap recorded in the 4B table.
+   - Interaction: Causeway's Restful Objects interaction filter opens the interaction with `interactionService.run(...)`
+     and closes it in its own `finally` (`closeInteractionLayers`). That filter runs inside the chain, so the interaction
+     is closed before the appspace binding is cleared. The bridge does not manage the interaction lifetime itself.
+   - Trust boundary: `BearerAuthenticator` and `BearerAuthenticationRequest` are package-private, and the test
+     `bridgeIsNotVisibleOutsideThePackage` pins that. Package visibility is the only control. Any class in the `auth`
+     package could still call them, so the package is reviewed as part of the control. A behavioural test is not built.
+   - Async hand-off: `webapp/src` has no `@Async`, executor or thread-spawning code. The only background job,
+     `SampleJob` (Quartz), opens its own interaction as `sven` and uses the default appspace. It does not receive a
+     verified user or appspace, and it is outside the bridge. Not changed.
+   - Tests: `BearerTokenFilter_Test` (15 pass: the binding is visible inside the chain, cleared after it, cleared when
+     the chain throws, and a stale binding does not reach a later request). `BearerAuthenticator_Test` (7 pass, with the
+     visibility check). Webapp suite: 69 pass (`mvn -o test`).
+   - Not run live: the image is not rebuilt, so the running stack still has the step 3 build.
 
 5. **Appspace-aware authorization.** A custom `Authorizor` allows an action only if both hold:
    - the user has membership in the token's appspace (identity section, step 3);

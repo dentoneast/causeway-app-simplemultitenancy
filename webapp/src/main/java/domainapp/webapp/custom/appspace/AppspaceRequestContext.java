@@ -15,7 +15,8 @@ import domainapp.webapp.custom.auth.BearerTokenFilter;
  * <ol>
  *   <li>a thread binding, set by {@link #bind(UUID)}. GraphQL field resolution can run on a thread without request
  *       attributes, so its user memento provider binds the appspace on the thread that opens the interaction.
- *       {@link BearerTokenFilter} clears the binding at the start of every request;</li>
+ *       {@link BearerTokenFilter} binds the verified appspace after it verifies the token, and clears the binding at the
+ *       start and in a {@code finally} around the chain, so it never outlives the request;</li>
  *   <li>the request attribute published by {@link BearerTokenFilter}.</li>
  * </ol>
  */

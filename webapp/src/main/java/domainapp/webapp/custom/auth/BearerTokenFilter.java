@@ -59,13 +59,29 @@ public class BearerTokenFilter implements Filter {
 
         // A thread binding from an earlier request on this thread must not reach this one.
         AppspaceRequestContext.clear();
+        try {
+            if (authorize(httpRequest, httpResponse)) {
+                chain.doFilter(request, response);
+            }
+        } finally {
+            // Causeway closes its own interaction layers in its filter's finally, which runs inside the chain call.
+            // The appspace binding is removed here, so it cannot reach work that runs later on this thread.
+            AppspaceRequestContext.clear();
+        }
+    }
 
+    /**
+     * Decides whether the request may continue. On a refusal the response is already written.
+     *
+     * @return true when the request may continue to Causeway
+     */
+    private boolean authorize(final HttpServletRequest httpRequest, final HttpServletResponse httpResponse)
+            throws IOException {
         var path = pathWithinApplication(httpRequest);
         var client = httpRequest.getRemoteAddr();
         if (!requiresBearer(path)) {
             if (isPublic(path)) {
-                chain.doFilter(request, response);
-                return;
+                return true;
             }
             // Deny by default (plan 4B, step 3): a path that is neither a client API nor a listed public path is
             // refused before Causeway runs, and the refusal is audited.
@@ -74,10 +90,10 @@ public class BearerTokenFilter implements Filter {
             } catch (DataAccessException e) {
                 log.error("access check unavailable, refusing request: {}", e.getMessage());
                 httpResponse.sendError(HttpServletResponse.SC_SERVICE_UNAVAILABLE, "access check unavailable");
-                return;
+                return false;
             }
             httpResponse.sendError(HttpServletResponse.SC_NOT_FOUND);
-            return;
+            return false;
         }
 
         try {
@@ -86,7 +102,7 @@ public class BearerTokenFilter implements Filter {
                 gate.refuseUnidentified("bearer token missing or invalid", path, client);
                 httpResponse.setHeader("WWW-Authenticate", "Bearer");
                 httpResponse.sendError(HttpServletResponse.SC_UNAUTHORIZED, "invalid bearer token");
-                return;
+                return false;
             }
             var identity = verified.get();
             var verdict = gate.decide(identity.user(), identity.appspaceId(), httpRequest.getMethod(), path, client);
@@ -95,16 +111,18 @@ public class BearerTokenFilter implements Filter {
                         identity.user(), identity.appspaceId(), verdict.reason());
                 // The reason is audited, not returned, so a client cannot probe which appspaces exist.
                 httpResponse.sendError(HttpServletResponse.SC_FORBIDDEN, "access denied");
-                return;
+                return false;
             }
             httpRequest.setAttribute(VERIFIED_USER_ATTR, identity.user());
             httpRequest.setAttribute(VERIFIED_APPSPACE_ATTR, identity.appspaceId());
+            // The appspace provider is set together with the verified identity, from the same verified value.
+            AppspaceRequestContext.bind(identity.appspaceId());
+            return true;
         } catch (DataAccessException e) {
             log.error("access check unavailable, refusing request: {}", e.getMessage());
             httpResponse.sendError(HttpServletResponse.SC_SERVICE_UNAVAILABLE, "access check unavailable");
-            return;
+            return false;
         }
-        chain.doFilter(request, response);
     }
 
     /**
