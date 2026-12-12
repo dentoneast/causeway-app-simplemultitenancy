@@ -1,0 +1,247 @@
+# Security and token infrastructure
+
+Status: as implemented in the `webapp` module, December 2026. Plan reference: `POSTGRESQL_RLS_MULTIAPPSPACE_PLAN.md`, Phase 4B.
+This document describes how clients authenticate, how the app verifies tokens and JWKS, how access is decided, and what a client must send. It contains no secrets. Values in `.env` are not reproduced.
+
+## 1. Summary
+
+- Client REST, GraphQL and custom API requests must carry a **bearer JWT** (RS256) in the `Authorization` header.
+- The app verifies the signature against a **JWKS** (JSON Web Key Set) published by the identity provider (IdP).
+- The token's user must be an **unlocked Secman user**, and that user must have a **membership** in the **appspace** named by the token's `appspace_id` claim.
+- Each request is checked on its own. Nothing is cached per session, so revocation takes effect on the next request.
+- Every decision (granted or refused) is written to `appspaces_control.access_audit`.
+- Requests without a valid token are refused (401). Requests from a valid user without access are refused (403).
+- The Wicket Admin UI is internal only. It returns 404 unless the `ADMIN_UI` profile is active.
+- The identity source (which IdP) is not decided yet. The JWKS URI, issuer and audience are the only settings that change when it is.
+
+## 2. Request path
+
+Every request is handled by `BearerTokenFilter` (`@Order(HIGHEST_PRECEDENCE)`) before Causeway runs. The filter is deny-by-default for these paths:
+
+| Path prefix | Bearer required |
+|---|---|
+| `/restful` (Restful Objects API) | yes |
+| `/graphql` (GraphQL API) | yes |
+| `/custom/` (custom REST controllers) | yes |
+| `/api/` | yes |
+| `/wicket/` (Admin UI) | no filter, but hidden by `AdminUiGateFilter` unless `ADMIN_UI` is active |
+| `/graphiql`, actuator health, other paths | pass through |
+
+Steps for a bearer-protected request:
+
+1. `BearerTokenFilter` clears any appspace binding left on the thread by an earlier request.
+2. It reads `Authorization: Bearer <token>`. A missing header, or any scheme other than `Bearer`, is refused.
+3. `BearerTokenVerifier` verifies the token (section 3).
+4. `AppspaceAccessGate` decides access (section 4) and writes an audit row.
+5. If granted, the filter sets two request attributes, `auth.verifiedUser` and `auth.verifiedAppspace`. Only this filter sets them.
+6. The Restful Objects strategy, the GraphQL interceptor and the custom controllers read those attributes. The appspace is bound to the connection, so PostgreSQL row-level security applies (section 5).
+
+Client-supplied headers cannot set the verified user or appspace. Those attributes are only written by the filter after verification.
+
+## 3. Token verification
+
+`BearerTokenVerifier` accepts a token only if all of these hold:
+
+| Check | Requirement |
+|---|---|
+| Signature | RS256 only, verified against a key in the JWKS. `alg=none` and HMAC keys are refused. |
+| `iss` | Equals `CAUSEWAY_AUTH_BEARER_ISSUER`. |
+| `aud` | Contains `CAUSEWAY_AUTH_BEARER_AUDIENCE`. |
+| `exp` | Present and in the future. Expiry is checked with the library's default clock-skew tolerance. |
+| `sub` | Present and not blank. This is the Causeway/Secman username. |
+| `appspace_id` | Present. Must be a canonical UUID in lower case, for example `00000000-0000-0000-0000-000000000001`. Upper case or other UUID forms are refused. |
+
+Required claims are `sub`, `iss`, `aud`, `exp` and `appspace_id`. A token missing any of them is refused.
+
+**Fail closed:** if `CAUSEWAY_AUTH_BEARER_JWK_SET_URI`, `CAUSEWAY_AUTH_BEARER_ISSUER` or `CAUSEWAY_AUTH_BEARER_AUDIENCE` is empty, every bearer token is refused. The app logs a warning at startup in that case.
+
+Refusals return `401` with `WWW-Authenticate: Bearer`. The response body does not say which check failed. The reason is written to the audit table and to the debug log.
+
+## 4. Access decision
+
+`AppspaceAccessGate` grants a request only when all of these hold. It is evaluated on every request.
+
+1. The user exists in `causewayextsecman.applicationuser` with status `UNLOCKED`. Otherwise: `user unknown or locked`.
+2. The appspace exists. Otherwise: `appspace unknown`.
+3. The user has a row in `appspaces_control.appspace_membership` for that appspace. Otherwise: `no membership`.
+4. The appspace status is `ACTIVE`. Otherwise: `appspace not active`.
+
+Access is checked through the SECURITY DEFINER function `appspaces_control.func_check_access`. Audit rows are written through `appspaces_control.func_record_access`.
+
+A refusal from the gate returns `403` with the body `access denied`. The specific reason is not returned, so a client cannot discover which appspaces exist.
+
+If the access check cannot reach the database, the request is refused with `503`. The app fails closed.
+
+### Secman roles (action level)
+
+Membership grants access to the appspace. It does not grant permission to run every action. Causeway's authorization also applies to each domain action, through Secman roles.
+
+On 11 Dec 2026 a test user with membership but no Secman roles received a GraphQL `DataFetchingException` for `simple_SimpleObjects/listAll`. The app log showed `hides[...listAll()] -> Not authorized to view`. Granting the roles fixed it.
+
+So a user needs both:
+
+- a membership in the appspace, and
+- Secman roles that permit the action. The roles used in testing were `simple-superuser` and `causeway-ext-secman-user`.
+
+These roles are part of provisioning (section 8).
+
+## 5. Row-level security (data level)
+
+The appspace binding also controls which rows the database returns.
+
+- `AppspaceSessionListener` sets `app.current_appspace` on each pooled connection when it is acquired, and sets `search_path`. If it cannot set the context, it fails with `could not set the appspace context on the connection`, and no query runs.
+- The runtime login `appuser_runtime` owns no objects and is subject to the policy `appspace_isolation_policy`. It returns only rows whose `appspace_id` matches the bound appspace.
+- The migrator login `appuser_migrator` runs Flyway. It is not used by the app's request path.
+
+RLS is a second layer. Even if a request passes the gate, it cannot read another appspace's rows. A wrong appspace in the token gives no rows, not another appspace's data.
+
+## 6. Configuration
+
+| Property (env var) | Purpose | Default in `docker-compose.yml` |
+|---|---|---|
+| `causeway.auth.bearer.jwk-set-uri` (`CAUSEWAY_AUTH_BEARER_JWK_SET_URI`) | URL of the JWKS the app fetches | `${BEARER_JWK_SET_URI:-}` (empty, so bearer is off) |
+| `causeway.auth.bearer.issuer` (`CAUSEWAY_AUTH_BEARER_ISSUER`) | Expected `iss` | `${BEARER_ISSUER:-}` |
+| `causeway.auth.bearer.audience` (`CAUSEWAY_AUTH_BEARER_AUDIENCE`) | Expected `aud` value | `${BEARER_AUDIENCE:-}` |
+| `SPRING_PROFILES_ACTIVE` | Includes `ADMIN_UI` to show the Admin UI | `POSTGRESQL` |
+
+Notes:
+
+- The compose file reads `BEARER_JWK_SET_URI`, `BEARER_ISSUER` and `BEARER_AUDIENCE` from the environment or `.env`. `webapp/.env.example` does not yet list them. Add them there when a deployment needs bearer.
+- The default compose configuration leaves bearer off. Bearer requests then return `401`.
+- The app does not accept HTTP Basic for these paths. Basic was disabled on 7 Dec 2026 (`f234c1e`). Basic requests return `401`.
+- The JWKS URL must be reachable from the app container. From the host, use `host.docker.internal` (with `extra_hosts: host.docker.internal:host-gateway`) or a compose service name.
+
+## 7. JWKS management
+
+### What the app does with the JWKS
+
+- The app fetches the JWKS from the configured URL with a `RemoteJWKSet` (Nimbus JOSE+JWT 10.0.2). The connect and read timeouts are 2 seconds.
+- The app selects the key by the token's `kid` header. There is no static key in the app.
+- The keys are cached by the Nimbus library. The library's default cache lifetime is 5 minutes, and it refetches at most once every 30 seconds when a `kid` is unknown. These are library defaults, not values set in this repo. They have not been measured in this project.
+
+### Publishing and rotating keys (IdP side)
+
+1. Generate a new RSA key pair for signing (2048 bits or more) in the IdP. Give it a unique `kid`.
+2. **Add** the public key to the JWKS served at `CAUSEWAY_AUTH_BEARER_JWK_SET_URI`. Keep the old key in place.
+3. Wait at least the cache lifetime (5 minutes, plus margin) so the app picks up the new key.
+4. Start issuing tokens signed with the new `kid`.
+5. Wait longer than the longest token lifetime. Tokens signed with the old key are then expired.
+6. **Remove** the old key from the JWKS.
+
+Do not remove the old key before step 5, or tokens still in use will fail with `401`.
+
+Rules for the JWKS document:
+
+- Only public keys. Never publish a private key or a symmetric key.
+- Each key must have `kty: RSA`, `use: sig`, `alg: RS256` (or be compatible with RS256), and a unique `kid`.
+- The JWKS must be served over HTTPS in production. The local test setup uses plain HTTP inside a private network only.
+
+### Testing without a real IdP
+
+For local verification, a small HTTP server can serve a JWKS, and test tokens can be signed with the matching private key. This was done in December 2026 with a throwaway key set kept outside the repository (in `/tmp`). Those files are not part of the repo and must not be committed. Use a fresh key pair for each test environment, and never reuse test keys in a deployment.
+
+Test checklist for a new JWKS source:
+
+- A token signed with an unknown key returns `401`.
+- A token with `alg=none`, or signed with HS256, returns `401`.
+- A token with the wrong `iss` or `aud` returns `401`.
+- An expired token returns `401`.
+- A token whose `appspace_id` is not canonical lower-case returns `401`.
+- A valid token for an unknown or locked user returns `403`.
+- A valid token for a user with no membership returns `403`.
+
+## 8. Provisioning and revocation
+
+### Grant access to a user
+
+1. Create the Secman user in `causewayextsecman.applicationuser` (username must equal the token `sub`), with status `UNLOCKED`.
+2. Grant the Secman roles needed for the actions the user performs, for example `causeway-ext-secman-user` and the module role. Roles are rows in `causewayextsecman.applicationuserroles`.
+3. Add the user to the appspace in `appspaces_control.appspace_membership`. Role values are `APPSPACE_MEMBER` or `APPSPACE_ADMIN`.
+4. Check that the appspace is `ACTIVE`.
+
+The script `webapp/db/postgres/membership-grant.sql` covers steps 3 and 4. Steps 1 and 2 are not in that script. See `webapp/db/postgres/README.md`.
+
+### Revoke access
+
+- Remove the membership row, or set the Secman user status to a locked state. The next request is refused (`403`). No restart is needed.
+- Locking a user does not remove their memberships. Revoking a membership does not lock the user.
+
+### Audit
+
+Every granted and refused request is written to `appspaces_control.access_audit`, with:
+
+- the username (null for unidentified requests),
+- the appspace id,
+- the requested path,
+- the outcome (`GRANTED` or `REFUSED`),
+- the reason (`granted`, `no membership`, `appspace not active`, `user unknown or locked`, `appspace unknown`, `bearer token missing or invalid`),
+- the appspace status at the time, and
+- the client address.
+
+If the audit write fails, the request is refused. This is fail-closed behaviour, so an unaudited request is never served.
+
+## 9. Client configuration
+
+A client application must:
+
+1. Obtain an access token from the IdP for the audience `CAUSEWAY_AUTH_BEARER_AUDIENCE`.
+2. Include these claims in the token:
+   - `iss`: exactly the configured issuer, including any trailing slash.
+   - `aud`: contains the configured audience.
+   - `sub`: the Secman username of the user.
+   - `appspace_id`: the appspace UUID, canonical lower case.
+   - `exp`: an expiry time in the future.
+3. Sign the token with RS256 using a key whose public part is in the app's JWKS, and set the `kid` header to match.
+4. Send it on every request:
+
+   ```
+   Authorization: Bearer <access token>
+   ```
+
+5. Handle the responses:
+
+| Status | Meaning | Client action |
+|---|---|---|
+| `200` | Granted | Use the response. |
+| `401` | Token missing, invalid, expired, or failed a check | Obtain a new token, then retry once. Do not loop. |
+| `403` | Token is valid but the user is locked, not a member, or the appspace is not active | Do not retry. Ask an administrator to check membership. |
+| `404` | Path not exposed (for example `/wicket/` without `ADMIN_UI`) | Do not use this path. |
+| `503` | Access check unavailable | Retry later with back-off. |
+
+Clients must not:
+
+- send the token in a query string or cookie. Only the `Authorization` header is read,
+- send Basic credentials, which are refused,
+- rely on a `403` body to learn which appspaces exist (the body is always `access denied`).
+
+### Endpoints that accept bearer
+
+- Restful Objects: `/restful/...` (for example `/restful/services/simple.SimpleObjects/actions/listAll/invoke`, a POST with the bearer header).
+- GraphQL: `/graphql` (POST with the bearer header and a GraphQL body).
+- Custom REST: `/custom/simpleObjects` (GET).
+
+Verified on 11 Dec 2026 against a fresh database:
+
+- REST and GraphQL return only the rows of the token's appspace. Switching appspaces between requests returns the right rows each time.
+- Pending appspace and locked user return `403`. No or wrong bearer returns `401`.
+- Revoking a membership returns `403` on the next request. Re-granting returns `200`.
+
+Not verified: the `/custom/` endpoint under the same matrix, and cookie-based or other session-based access. Treat these as untested.
+
+## 10. Admin UI (Wicket)
+
+- The Wicket Admin UI is for internal operators, not clients. It uses a server session, which clients must not have.
+- It is hidden by default. `AdminUiGateFilter` returns `404` for `/wicket` and `/wicket/**` unless the `ADMIN_UI` profile is active.
+- To enable it, set `SPRING_PROFILES_ACTIVE=POSTGRESQL,ADMIN_UI` on the `app` service and recreate it. The Maven profile in `webapp/pom.xml` is not changed for this.
+- With `ADMIN_UI` active, `/wicket/` returns `302` to `/wicket/signin`, as recorded in the spike.
+- The Admin UI does not accept bearer tokens. It uses its own login.
+
+## 11. Known gaps
+
+- The identity source (IdP) is not chosen. Token issuance is not part of this app.
+- `webapp/.env.example` does not list the `BEARER_*` variables.
+- Basic authentication is off, but the cookie and session behaviour of the Restful and GraphQL endpoints has not been tested.
+- The SQL Server equivalent (role split and TRUNCATE trigger) is not implemented.
+- Per-appspace schemas and dynamic datasource selection are not implemented.
+- The EclipseLink shared-cache test and the Jib image push are deferred.
+- The JWKS cache lifetime and clock-skew tolerance are library defaults and have not been measured in this project.
