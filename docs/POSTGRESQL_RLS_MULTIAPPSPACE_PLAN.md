@@ -219,6 +219,11 @@ An **appspace slug** is the URL-safe, unique name for an appspace (used as a sub
 - 11 Dec 2026: analysis of multi-tenancy without entity code added as "Phase 5 pre-work" (before "Open items"). No code
   changed. The EclipseLink shared-cache test is deferred by user decision. A correction to the 11 Dec answer is recorded
   there: a column default is not in place (phase 3 chose no default).
+- 12 Dec 2026: Phase 4C (appspace entitlements) added after Phase 4B. It covers the plan catalogue, `valid_until` and
+  `grace_days` on the registry, bind-path enforcement (PENDING, grace, expiry), limits off by default, and the
+  provisioning generator. Commits `443ef6b`, `0933c62`, `424eb9b` and `05ae360`. Corrected the resolver references:
+  the bind path calls `appspaces_control.func_check_access`, and `func_resolve_appspace` lives in `appspaces_control`.
+  Gap recorded: grace and expiry are enforced on bearer paths only; cookie and session access is not yet gated.
 
 ## Outcome of this phase
 
@@ -447,8 +452,8 @@ token. The presentation layer does not share server-side sessions.
    user's memberships, or carries no appspace at all.
 2. To work in an appspace, the client calls the exchange endpoint, for example
    `POST /api/v1/appspaces/{slug}/token` (token exchange, RFC 8693). The server resolves the slug with
-   `simple.func_resolve_appspace`, checks membership, refuses `SUSPENDED`, `ARCHIVED` and non-`ACTIVE` appspaces,
-   and returns a short-lived token with one `appspace_id` claim holding the verified UUID.
+   `appspaces_control.func_resolve_appspace`, checks membership, refuses `SUSPENDED`, `ARCHIVED` and non-`ACTIVE`
+   appspaces, and returns a short-lived token with one `appspace_id` claim holding the verified UUID.
 3. Every API request uses that token. The server verifies the signature, checks the claim against the membership
    table (see Identity and token integration, step 4), and passes the UUID to the phase 5 hook.
 4. Switching appspace means calling the exchange again. A client working in several appspaces holds one token per
@@ -462,7 +467,7 @@ do not carry authority.
 `/api/v1/appspaces/{slug}/simpleobjects`, with a token that lists the appspaces the user may use. The path is the
 selector and the token list is the authority. A path slug not in the list returns 403, and an unknown slug returns
 404. Use this only where one client view must show data across several appspaces, or where readable, cacheable
-URLs matter more than token simplicity. The exchange still resolves the slug through `func_resolve_appspace`.
+URLs matter more than token simplicity. The exchange still resolves the slug through `appspaces_control.func_resolve_appspace`.
 
 **Rejected for REST clients:**
 
@@ -770,6 +775,58 @@ appspace (UUID and slug), the client address, the result and the time.
    rows are not visible; a selection, a refusal and a provisioning action each write an audit row; the admin routes
    return 404 with the `ADMIN_UI` profile absent.
 
+### Phase 4C: appspace entitlements (implemented; gaps listed)
+
+Plans, expiry and grace, so an appspace can be limited or billed by plan. Enforcement is in the bind path, decided in
+application code (`AppspaceAccessGate`). Commits: `443ef6b` (migration, gate, filter, tests), `0933c62` (generator and
+plan-change script), `424eb9b` (db README and recipe), `05ae360` (verify template checks `func_check_access`).
+
+- **Schema** (`V2026.12.12.10.00__add_appspace_plan_expiry_and_grace.sql`): `appspaces_control.appspace_plan` with
+  `plan_code`, `display_name`, `max_users`, `max_records` (NULL = unlimited) and `active`. Seeded `INTERNAL`, `TRIAL`
+  and `STANDARD`. The runtime role has no access to it. The registry gets `plan_code` (default `INTERNAL`),
+  `valid_until` (timestamptz, NULL = no expiry) and `grace_days` (default 14, 0 to 365).
+- **Functions**: `func_check_access(username, appspace_id)` returns `is_member, appspace_status, valid_until,
+  grace_days`. It is the bind-path call. `func_resolve_appspace(slug)` returns `appspace_id, status, plan_code,
+  valid_until, grace_days`, for verification and the planned exchange. Both are `SECURITY DEFINER`.
+- **Decisions** (audited before the verdict; the client gets 403 `access denied`, or 503 `access check unavailable`
+  when the audit write fails):
+
+  | Condition | Verdict |
+  |---|---|
+  | `PENDING` | refused, `not yet provisioned` |
+  | other status not `ACTIVE` | refused, `appspace not active` |
+  | `now` at or before `valid_until` | granted |
+  | after `valid_until`, within `grace_days` | GET, HEAD and OPTIONS granted, `granted in grace period`; other methods refused, `write refused in grace period` (POST to `/graphql` counts as a write) |
+  | after `valid_until` + `grace_days` | refused, `expired` |
+
+  Grace is `valid_until + grace_days` with `now` compared as an instant. `grace_days = 0` expires at `valid_until`.
+- **Where it applies**: the gate runs on bearer-protected paths only (`/restful`, `/graphql`, `/custom/`, `/api/`).
+- **Limits**: `membership-grant.sql` checks `max_users` for new memberships only. `enforce_limits` is `off` by default
+  (a NOTICE); `on` refuses the grant. `max_records` is not enforced.
+- **Generator**: `webapp/db/postgres/appspace-generate.sh` validates the slug, plan, grace, expiry and members, then
+  writes `01-registry.sql`, `02-memberships.sql`, `03-verify.sql`, `INSTRUCTIONS.md` and `manifest.json` (SHA-256 of
+  each file) to `webapp/db/postgres/generated/<slug>/`. That folder is git-ignored. The generator reads no secrets.
+  Activation is explicit (PENDING to ACTIVE, INSTRUCTIONS step 4).
+
+**Gaps (not built):**
+
+- Cookie and session access is not gated for expiry or grace. Only bearer paths are checked.
+- Limits are off by default. `max_records` is not enforced anywhere.
+- Step 5 of Phase 4B (Authorizor) is still not built.
+
+**Verification (12 Dec 2026):**
+
+- `AppspaceAccessGate_Test`: 17 tests pass. Full webapp suite (`mvn -o test`): 56 tests pass.
+- Scratch database `mt_scratch_4c`: migration applied. `appuser_runtime` has no `SELECT` on `appspace_plan`, and has
+  `EXECUTE` on `func_check_access`.
+- Generator: dry run, five invalid-input cases (slug, reserved slug, expiry, grace, role), and a real run for
+  `acme-test` with `--valid-until 2027-12-31T23:59:59Z`. Applied in order on scratch: 01 kept the expiry at
+  `23:59:59Z` (the earlier `00:00:00Z` in a stale folder did not reproduce), 02 granted the memberships once the Secman
+  user existed (the guard refuses an unknown user), and 03 returned `t | t | f | f | f`.
+- `--valid-until none` with no members: 01 stored a NULL expiry, and the appspace was created as PENDING.
+- `enforce_limits` on scratch, in a rolled-back transaction: `off` gave the NOTICE and the grant; `on` raised
+  `plan user limit reached`.
+
 ### Phase 5: EclipseLink hook and caching
 
 1. Add `AppspaceRlsSessionListener extends SessionEventAdapter`. Override `postBeginTransaction` and run
@@ -786,7 +843,8 @@ appspace (UUID and slug), the client address, the result and the time.
    the database.
 6. Spring wiring: the app datasource uses `appuser_runtime`. Flyway uses `appuser_migrator` through
    `spring.flyway.user` and `spring.flyway.password`. The registry resolver uses the runtime role through
-   `simple.func_resolve_appspace` only.
+   `appspaces_control.func_check_access` only (Phase 4C). The runtime role has no direct access to the registry,
+   memberships or plan tables.
 
 ### Phase 6: Docker deployment
 
@@ -839,7 +897,7 @@ below is decided yet. They build on phases 4 and 5.
      backend-for-frontend instead.
 
 2. **Appspace token exchange.** `POST /api/v1/appspaces/{slug}/token` resolves the slug with
-   `simple.func_resolve_appspace`, checks membership (step 3), refuses `SUSPENDED`, `ARCHIVED` and non-`ACTIVE`
+   `appspaces_control.func_resolve_appspace`, checks membership (step 3), refuses `SUSPENDED`, `ARCHIVED` and non-`ACTIVE`
    appspaces, and returns an access token with the claim `appspace_id` (the verified UUID) and the membership
    version (step 5). The exchange is the only place where a slug becomes a UUID. The audit row (step 8) is written
    for every exchange, granted or refused.
@@ -857,7 +915,7 @@ below is decided yet. They build on phases 4 and 5.
 5. **Revocation.** Removing a membership or suspending an appspace must take effect within one access-token
    lifetime (about 5 to 15 minutes), and immediately where the per-request lookup is used. Refresh-token rotation
    stops a removed user from renewing. The membership version is checked on each request, so a changed version
-   forces a new exchange. Suspended appspaces are also refused at exchange time by `func_resolve_appspace`.
+   forces a new exchange. Suspended appspaces are also refused at exchange time by `appspaces_control.func_resolve_appspace`.
 
 6. **Switching appspaces.** The client calls the exchange endpoint for the target appspace and receives a new
    token. Each token is scoped to one appspace. Switching never happens implicitly from a URL or a header alone.
