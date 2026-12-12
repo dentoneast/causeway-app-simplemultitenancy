@@ -1,0 +1,259 @@
+# Multitenancy implementation recipe (Causeway, PostgreSQL RLS, appspaces)
+
+## Status of this document
+
+This recipe is based on the `causeway-app-simplemultitenancy` webapp. It is a living document. It is updated as
+Phase 4B and later phases of `docs/POSTGRESQL_RLS_MULTIAPPSPACE_PLAN.md` are implemented. Each step below states
+its status as of the last update.
+
+- Last updated: 11 Dec 2026, after commit `e2219f5` (`main`).
+- Source of truth for decisions and status: `docs/POSTGRESQL_RLS_MULTIAPPSPACE_PLAN.md`.
+- Source of truth for the token and access model: `docs/SECURITY_TOKEN_INFRASTRUCTURE.md`.
+- Source of truth for the commit trail: `git log` on `main`. Commit hashes below are cited from it.
+
+Status terms: **Done** (built and verified), **Done for tested paths** (built, verified on some paths only),
+**Partial** (part built; gap listed), **Not built**, **Deferred** (decided by the user, not started).
+
+## 1. Scope
+
+The recipe covers how to add appspace (tenant) isolation to a Causeway application that has several modules:
+
+- a shared schema per application, with an `appspace_id` column on each application table;
+- PostgreSQL row-level security (RLS) as the enforcement layer;
+- a registry of appspaces in its own schema;
+- separate database roles for schema migration (owner) and for runtime (DML only, RLS applies);
+- an identity and token boundary that decides which appspace a request is bound to;
+- a Causeway-side bridge so that Causeway sees the same user and appspace as the token.
+
+It does not cover per-appspace schemas or per-appspace databases. Those are recorded as options (section 9).
+
+Not in scope for this recipe: SQL Server TRUNCATE triggers and role split (deferred), the Jib push to `docker.io`
+(deferred), and dynamic datasource selection (deferred).
+
+## 2. Architecture decisions
+
+| Decision | Recorded in | Status |
+|---|---|---|
+| Shared schema with `appspace_id` and RLS is the default storage model | Plan, "Tenancy storage model" (analysis `9e0a498`) | Done (Phase 3, `2a27781`) |
+| Per-appspace schema and per-appspace database are options, not built | Plan, "Tenancy storage model" | Not built |
+| Registry of appspaces is in `appspaces_control`, not in the application schema | `49e7a55` (6 Dec 2026) | Done |
+| Runtime resolves an appspace only through `appspaces_control.func_resolve_appspace(slug)` | Plan, Phase 2 and Phase 7 | Done |
+| Appspace is taken from a scoped access token (path option kept for multi-appspace views, header option rejected) | Plan, Phase 4 (decision record, no code) | Decided; token issuance (exchange endpoint) not built |
+| Causeway authority is not changed. Membership is checked by the bridge; Secman permissions still apply globally | Plan, Phase 4B | Partial (Authorizor not built, step 5) |
+| Admin UI (Wicket) is disabled for client deployments and enabled only with the `ADMIN_UI` Spring profile | `34420b4`, `0ea20fe`, `33ba497` | Done |
+| Basic auth is disabled for Restful Objects | `f234c1e` (7 Dec 2026) | Done (401 on the running app, 12 Dec) |
+| Local Secman identity for the pilot; no cross-appspace operator view by default | Plan, Phase 4B decisions (8 Dec) | Done as decided |
+
+## 3. Phase recipe
+
+Each phase lists the files, the verification, and the commit where it was done. Phase numbers follow the plan.
+
+### Phase 1: roles and database
+
+- Files: `webapp/db/postgres/01-roles.sql`, `02-database.sql`, `03-grants.sql`, `04-verify.sql`, `setup.sh`, `README.md`.
+- Create two roles: an owner or migrator role (`appuser_migrator`, runs Flyway DDL) and a runtime role
+  (`appuser_runtime`, DML only, `NOBYPASSRLS`, no DDL).
+- Keep the application off the superuser account. Superusers bypass RLS, so a superuser connection means RLS is not
+  enforced.
+- Commits: `49de882` (role and grant scripts), `5938733` (compose init for roles).
+- Verification: `setup.sh verify` (`04-verify.sql`); runtime DDL is denied.
+- Pitfall found (Dec 2026): the `postgres` image ignores `/docker-entrypoint-initdb.d/*` unless the scripts are
+  mounted there. `01-roles.sql` was not run, so Flyway failed with `role "appuser_runtime" does not exist`. Fixed by
+  mounting `./db/postgres` and `setup.sh` in `docker-compose.yml`. Init scripts run only on an empty data directory,
+  so the volume must be reset or `setup.sh init` run once. See plan, Phase 6 item 4.
+
+### Phase 2: appspace registry
+
+- Files: Flyway `V2026.12.05.10.00__create_table_appspace_registry.sql`,
+  `V2026.12.06.10.00__add_storage_kind_appspace_registry.sql`,
+  `V2026.12.06.10.05__move_appspace_registry_to_appspaces_control.sql`; `webapp/db/postgres/appspace-provision.sql`.
+- Registry columns: `appspace_id` (UUID), display name, URL-safe unique `slug` (a `CHECK` rejects uppercase, spaces and
+  a leading hyphen), status (`ACTIVE`, `SUSPENDED`, `ARCHIVED`), and `storage_kind`.
+- The registry lives in `appspaces_control`. The runtime role may only `EXECUTE` `func_resolve_appspace`.
+- Reserved slugs are rejected by the application, not the database.
+- Commits: `c848d0b` (registry migration and provisioning), `49e7a55` (move to `appspaces_control`).
+- Verification (plan Phase 7): duplicate slug and id rejected; `func_resolve_appspace` returns one row for a known
+  slug and none for an unknown one; runtime cannot read or write the registry table directly.
+
+### Phase 3: schema and RLS on application tables
+
+- Files: Flyway `V2026.12.05.10.05__add_appspace_rls_simple_SimpleObject.sql`,
+  `V2026.12.09.10.05__add_break_glass_migrator_policy_simple_SimpleObject.sql`.
+- The migration adds `appspace_id` (backfilled to the default appspace
+  `00000000-0000-0000-0000-000000000001`), a foreign key to the registry, a composite primary key
+  `(appspace_id, id)`, and an RLS policy `appspace_isolation_policy` that uses `app.current_appspace`.
+- Use `USING` and `WITH CHECK` on the policy, so writes with another appspace's id fail.
+- Use a composite key. The same natural id may exist in two appspaces.
+- Commit: `2a27781`. Interim column mapping before this was `3369cea` and `8a4436a`.
+- Verification: rows of A are not visible with B set; unset setting returns no rows; cross-appspace write fails.
+- Pitfall: the PostgreSQL JDBC URL needs `stringtype=unspecified` so that EclipseLink binds the UUID to `uuid`, not
+  `varchar`. Without it, inserts fail (`8a4436a` and plan revision log).
+- Pitfall: table names are case-sensitive once quoted. Unquoted names fold to lower case, for example
+  `simple.simpleobject`, not `simple.SimpleObject`.
+
+### Phase 4: appspace source (decision record)
+
+- Decision: the appspace is taken from a scoped access token issued per appspace. Path (`/api/v1/appspaces/...`) is
+  kept for multi-appspace views. A request header is rejected.
+- Endpoint prefix checked: the webapp mounts Causeway at `/restful`, `/wicket`, `/graphql`, `/graphiql` and
+  `/swagger-ui`. No `/api` collision (`553d717`).
+- Status: decision recorded (`e2219f5` links it). The exchange endpoint that issues tokens is not built.
+
+### Phase 4B: Causeway integration
+
+Causeway 3.6 exposes `Authenticator` and `Authorizor` SPIs. The webapp uses the Secman user store and excludes
+`causeway-security-spring`. The Restful Objects viewer has no bearer strategy in the stock build, so a custom
+strategy is registered.
+
+Files: `webapp/src/main/java/domainapp/webapp/custom/auth/` (`BearerTokenFilter`, `BearerTokenVerifier`,
+`BearerAuthenticator`, `BearerAuthenticationRequest`, `BearerTokenAuthenticationStrategy`, `AppspaceAccessGate`,
+`AppspaceAccessStore`, `JdbcAppspaceAccessStore`, `AdminUiGateFilter`, `GraphQlUserMementoProvider`,
+`GraphQlVerifiedUserInterceptor`, `SecmanAuthenticatorConfig`), `custom/appspace/` (`AppspaceRequestContext`,
+`AppspaceSessionListener`), `custom/restapi/CustomController.java`, and migration
+`V2026.12.11.10.00__create_membership_and_access_audit.sql`.
+
+Commit trail:
+
+- `de9fa24` spike as-is, `8d66815` renamed to the `auth` package (pilot stub kept), `019ada6` and `2660816` plan
+  notes (5 Dec 2026).
+- `91d5047` replaces the pilot token with JWKS bearer verification and splits the runtime and migrator datasources.
+- `b5c93b0` break-glass audit table and gated migrator policy (9 Dec 2026).
+- `34420b4` appspace membership, access audit, token wiring and live verification notes (11 Dec 2026).
+- `16a5002`, `33ba497`, `0ea20fe`, `3df6ffd` plan updates for the live run, the `/wicket/` explanation, the runtime
+  `ADMIN_UI` action and the step status table (11 Dec 2026).
+- `e2219f5` security and token infrastructure document (11 Dec 2026).
+
+Status per step (from the plan, 12 Dec 2026 table; reproduced here as of 11 Dec 2026):
+
+| Step | Status | Gap |
+|---|---|---|
+| 1 Spike | Done | None for the tested paths |
+| 2 Identity mapping | Partial | No `external_subject` column; no IdP mapping. Lookup is by username, and locked users are refused |
+| 3 Token filter | Partial | No membership version; membership is checked on every request |
+| 4 Causeway bridge | Partial | Appspace is cleared at the start of each request, not in `finally`; async hand-off not addressed |
+| 5 Appspace-aware Authorizor | Not built | No `Authorizor` class. Refusals come from `AppspaceAccessGate` |
+| 6 Close other paths | Partial | Basic is 401. Wicket is 404 without `ADMIN_UI`. Cookie behaviour not tested |
+| 7 Connection and RLS | Done for tested paths | A-then-B on `/custom`, `/graphql` (11 Dec) and `/restful` `listAll` (12 Dec) |
+| 8 Tests | Partial | Unit tests exist. Not built: automated Basic-refused test, bridge-unreachable test, cookie test |
+
+Live checks run on 11 Dec 2026 (recorded in the plan, step 8): the membership matrix for REST and GraphQL, A-then-B
+isolation, revoke and re-grant, and the access audit rows (GRANTED and REFUSED). Refusal after revocation applies on
+the next request.
+
+Pitfall (found 11 Dec 2026): Causeway hides actions when the Secman user has no roles, even if the appspace
+membership is valid. GraphQL then fails with `DataFetchingException`, and the app log shows
+`hides[... listAll()] -> Not authorized to view`. Row-level security and Causeway authorization are two separate
+layers. Both must be configured. The membership grant and the Secman role grant are both needed (`16a5002`).
+
+Pitfall (12 Dec 2026): `/wicket/` returns 404 by default. This is intended. `AdminUiGateFilter` hides `/wicket/**`
+unless the `ADMIN_UI` profile is active. To enable it at runtime, set `SPRING_PROFILES_ACTIVE=POSTGRESQL,ADMIN_UI` on
+the `app` service and recreate it. Do not change the Maven activation value in `webapp/pom.xml` (line 280,
+`POSTGRESQL`): it selects the `jdbc-postgresql` profile (driver and Flyway PostgreSQL module), and changing it would
+drop the driver from a plain `-Dspring.profiles.active=POSTGRESQL` build (`0ea20fe`).
+
+### Phase 5: EclipseLink hook and caching
+
+Status: partial. Recorded in the plan.
+
+- Dynamic schema spike (7 Dec 2026): EclipseLink 4.0.9 `SchemaPerMultitenantPolicy` does not qualify table names and
+  conflicts with `@Table(schema)`. The `search_path` option is kept.
+- `search_path` is built per connection with a configurable default (9 Dec 2026, `91d5047`).
+- Appspace context is set per connection (`91d5047`).
+- Not built: the `@Multitenant` entity mapping and the EclipseLink shared-cache isolation test. The cache test is
+  deferred (decided 11 Dec 2026). Until it is run, `em.find` may return another appspace's object from the shared
+  cache.
+
+### Phase 6: Docker deployment
+
+Status: done for the compose stack (9 Dec 2026, plan step 6, `572818c`). Verified on a clean volume (6 Dec 2026,
+`ca75ac8`).
+
+- `docker-compose.yml`: mounts `./db/postgres` at `/db-scripts` and `setup.sh` into `/docker-entrypoint-initdb.d`.
+- `.env.example` lists the migrator and runtime passwords. `.env` is git-ignored. Secrets must not be copied into docs.
+- The app connects as the runtime role; Flyway connects as the migrator role.
+- For an existing volume: `docker compose exec postgres /db-scripts/setup.sh init` once, then `setup.sh grants` after
+  each migrating deployment.
+- Provisioning of an appspace is run by hand with the migrator role (`appspace-provision.sql`). It is not automatic.
+- The Dockerfile and Jib base image are aligned to Java 17 (`e6c26b7`, `c142f8e`). The Jib push is deferred.
+
+### Phase 7: verification
+
+Status: partial. The plan records the checks; the live checks are listed in section 5.
+
+## 4. Database provisioning
+
+- Roles: `appuser_migrator` (owner, DDL through Flyway) and `appuser_runtime` (DML, `NOBYPASSRLS`).
+- Order: `01-roles.sql`, `02-database.sql`, `03-grants.sql`, then Flyway migrations, then `04-verify.sql`.
+- Break-glass: `webapp/db/postgres/BREAK_GLASS_RUNBOOK.md` and `break-glass-fix.sql` (`6beb7d9`, `b5c93b0`). The
+  break-glass audit table is `V2026.12.09.10.00__create_table_break_glass_audit.sql`. Use only under the runbook; it is
+  not a normal runtime path.
+- Membership and access audit: `V2026.12.11.10.00__create_membership_and_access_audit.sql`, and
+  `webapp/db/postgres/membership-grant.sql`. Table `appspaces_control.access_audit` records GRANTED and REFUSED rows.
+- Sequence access for the runtime role: `V2026.12.09.10.10__grant_public_sequence_runtime.sql`.
+
+## 5. Verification checklist
+
+Use this list for each new Causeway multi-module app. Mark each item when run, with the date and commit.
+
+1. Fresh volume: init scripts run; `setup.sh verify` matches the policy; Flyway succeeds as the migrator.
+2. Runtime DDL denied; runtime cannot read or write the registry table directly; `func_resolve_appspace` works.
+3. RLS: with A set, only A rows; with nothing set, no rows; cross-appspace insert and update fail.
+4. Two appspaces with the same natural key are allowed.
+5. Pool reuse: A then B on one connection; the second sees only B (`/custom`, `/graphql`, `/restful` all run, 11 and 12
+   Dec 2026).
+6. Token: wrong issuer, audience, expired, missing `appspace_id`, unknown subject each refused (see
+   `docs/SECURITY_TOKEN_INFRASTRUCTURE.md`).
+7. Membership: granted user passes; revoked user refused on the next request; audit row written each time.
+8. Causeway authorization: membership alone is not enough; Secman roles are required for actions.
+9. Basic auth refused (401). Wicket 404 without `ADMIN_UI`; 302 with it.
+10. Not yet run: EclipseLink shared-cache isolation (deferred); cookie or session reuse across appspaces.
+
+## 6. Multi-module adaptation
+
+To apply this recipe to another Causeway multi-module application:
+
+1. Put the registry and the roles in the database provisioning scripts, not in an application module.
+2. Add `appspace_id` and the composite key to every application table in the shared schema. Keep Causeway system tables
+   out of RLS.
+3. Put the bridge (`BearerTokenFilter`, `AppspaceAccessGate`, `AppspaceRequestContext`) in the web module that owns
+   the servlet container, not in a domain module. Domain modules see only the appspace context.
+4. Configure the Secman user store and roles per deployment. Membership in one module does not grant Secman roles.
+5. Keep the Maven profile activation values unchanged. Enable the Admin UI at runtime.
+6. Run section 5 against each module's tables. Record results in that application's plan.
+
+## 7. Pitfalls (consolidated)
+
+- Superuser connection bypasses RLS. Never run the app or Flyway as the superuser in a deployed stack.
+- Init scripts run only on an empty volume.
+- Roles must exist before Flyway runs.
+- Case: quoted identifiers keep their case; unquoted ones fold to lower case.
+- `stringtype=unspecified` is needed for UUID binds through EclipseLink.
+- Causeway hides actions for users without roles, even with valid membership.
+- The shared EclipseLink cache can cross appspaces until the isolation test is run.
+- A `ThreadLocal` appspace binding must be cleared in a `finally`. Currently it is cleared at the start of each request
+  (step 4 gap).
+- `/wicket/` 404 is the expected default, not a bug.
+
+## 8. Known gaps
+
+- Phase 4B steps 2 to 6 and 8 are partial (see the 4B table).
+- Step 5 (appspace-aware Authorizor) is not built.
+- Token issuance (exchange endpoint) is not built; the pilot token stub was replaced by JWKS verification (`91d5047`).
+- `webapp/.env.example` does not list the `CAUSEWAY_AUTH_BEARER_*` variables (not changed; documented in
+  `docs/SECURITY_TOKEN_INFRASTRUCTURE.md`).
+- Nimbus defaults (JWKS cache, refetch limit, clock skew) are not measured.
+- Cookie and session access are not tested under the matrix.
+
+## 9. Deferred and options (not started)
+
+- Per-appspace schema (`search_path` is kept; schema per appspace not built).
+- Per-appspace database.
+- Dynamic datasource selection.
+- EclipseLink shared-cache isolation test (deferred 11 Dec 2026).
+- SQL Server TRUNCATE trigger and role split (deferred 9 Dec 2026).
+- Jib push to `docker.io` (deferred 9 Dec 2026).
+
+## 10. Update log
+
+- 11 Dec 2026: initial version, based on commits `6abe7b8` to `e2219f5`. Phase 4B status as recorded on 12 Dec 2026
+  in the plan, with the statuses above reproduced as of 11 Dec 2026.
