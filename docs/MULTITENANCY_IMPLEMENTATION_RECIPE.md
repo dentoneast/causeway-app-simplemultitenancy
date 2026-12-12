@@ -6,7 +6,7 @@ This recipe is based on the `causeway-app-simplemultitenancy` webapp. It is a li
 Phase 4B and later phases of `docs/POSTGRESQL_RLS_MULTIAPPSPACE_PLAN.md` are implemented. Each step below states
 its status as of the last update.
 
-- Last updated: 11 Dec 2026, after commit `e2219f5` (`main`).
+- Last updated: 12 Dec 2026, after commit `4806761` (`main`), with Phase 4C added.
 - Source of truth for decisions and status: `docs/POSTGRESQL_RLS_MULTIAPPSPACE_PLAN.md`.
 - Source of truth for the token and access model: `docs/SECURITY_TOKEN_INFRASTRUCTURE.md`.
 - Source of truth for the commit trail: `git log` on `main`. Commit hashes below are cited from it.
@@ -151,6 +151,19 @@ the `app` service and recreate it. Do not change the Maven activation value in `
 `POSTGRESQL`): it selects the `jdbc-postgresql` profile (driver and Flyway PostgreSQL module), and changing it would
 drop the driver from a plain `-Dspring.profiles.active=POSTGRESQL` build (`0ea20fe`).
 
+### Phase 4C: plans, expiry and grace (implemented 12 Dec 2026, not yet verified on the running stack)
+
+- Migration `V2026.12.12.10.00`: `appspace_plan` (limits NULL until set), and `plan_code`, `valid_until`, `grace_days`
+  on the registry. `func_check_access` and `func_resolve_appspace` are recreated to return them.
+- `AppspaceAccessGate`: after `valid_until`, reads are granted for `grace_days` and writes are refused ("write refused
+  in grace period"). Past the grace period, requests are refused ("expired"). `PENDING` is refused ("not yet
+  provisioned"). The method is passed from `BearerTokenFilter`. Unit tests: `AppspaceAccessGate_Test` (17 pass).
+- Provisioning: `webapp/db/postgres/appspace-generate.sh` writes SQL, instructions and a manifest for one appspace to
+  a git-ignored folder. Verified on a fresh database built from all 14 migrations (generated registry, membership,
+  verify, activation, and expiry with grace).
+- Plan user limits are recorded and reported by a NOTICE. Enforcement is off by default (`enforce_limits=on`).
+  The record limit is not checked.
+
 ### Phase 5: EclipseLink hook and caching
 
 Status: partial. Recorded in the plan.
@@ -243,6 +256,8 @@ To apply this recipe to another Causeway multi-module application:
   `docs/SECURITY_TOKEN_INFRASTRUCTURE.md`).
 - Nimbus defaults (JWKS cache, refetch limit, clock skew) are not measured.
 - Cookie and session access are not tested under the matrix.
+- Phase 4C grace and PENDING checks apply only to bearer-protected paths. Cookie and session access is not gated by
+  them. Plan record limits are not enforced.
 
 ## 9. Deferred and options (not started)
 
@@ -257,3 +272,4 @@ To apply this recipe to another Causeway multi-module application:
 
 - 11 Dec 2026: initial version, based on commits `6abe7b8` to `e2219f5`. Phase 4B status as recorded on 12 Dec 2026
   in the plan, with the statuses above reproduced as of 11 Dec 2026.
+- 12 Dec 2026: Phase 4C (plans, expiry, grace, provisioning generator) recorded. Migration `V2026.12.12.10.00`.

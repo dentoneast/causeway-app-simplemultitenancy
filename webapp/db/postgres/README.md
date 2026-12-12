@@ -107,6 +107,24 @@ psql -v username=alice -v slug=acme -v role=APPSPACE_ADMIN -f membership-grant.s
 
 Membership alone is not enough for GraphQL. Causeway authorization also needs the user's Secman roles, otherwise `listAll` is hidden and the GraphQL call fails with `DataFetchingException` (`Not authorized to view`). Grant the roles in `causewayextsecman.applicationuserroles`. For a test user, use the same roles as the admin test user: `simple-superuser` and `causeway-ext-secman-user`. These are dev test data, not a production process. Role ids differ per database; look them up by name.
 
+## Plans, expiry and grace (plan 4C)
+
+Migration `V2026.12.12.10.00` adds `appspaces_control.appspace_plan` (plan codes and optional user and record limits) and, on the registry, `plan_code`, `valid_until` and `grace_days`.
+
+- After `valid_until` the appspace is still readable for `grace_days`. Writes are refused in that period (bearer-protected paths only). After the grace period every request is refused.
+- Plan user limits are recorded but not enforced by default. `membership-grant.sql` prints a NOTICE; pass `-v enforce_limits=on` to refuse. The record limit is not checked yet.
+- `appspace-plan-change.sql` changes plan, expiry, grace or status of an existing appspace. Only the variables you pass are changed.
+
+Provision an appspace with the generator. It writes SQL and instructions to `webapp/db/postgres/generated/<slug>/` (git-ignored). Nothing is run automatically, and no passwords or `.env` values are read:
+
+```bash
+./appspace-generate.sh --slug acme --display-name 'Acme Ltd' --plan STANDARD \
+    --grace-days 14 --valid-until 2027-06-30T23:59:59Z \
+    --member alice:APPSPACE_ADMIN --member bob
+```
+
+Then follow `generated/acme/INSTRUCTIONS.md`. Options and validation rules are in the script header. Use `--dry-run` to preview, and `--force` to replace an existing folder. The generated SQL refers to the scripts by relative path, so keep the output folder where it was generated.
+
 ## Notes
 
 - Schema names are lowercase. Unquoted identifiers in the Flyway migrations fold to lowercase (for example `causewayExtSecman` becomes `causewayextsecman`).
