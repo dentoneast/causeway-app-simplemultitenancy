@@ -245,6 +245,8 @@ An **appspace slug** is the URL-safe, unique name for an appspace (used as a sub
   `AuthorizorChooser`. When no appspace is bound, Secman alone decides (the Quartz job and the Admin UI), because
   refusing unbound work would stop the job. Appspace roles are not built. Tests: `AppspaceAuthorizor_Test` (11 pass),
   webapp suite 80 pass, `ValidateDomainModel_IntegTest` and `Smoke_IntegTest` boot with the new beans. Not run live.
+- 12 Dec 2026: J1 (unattended work per appspace) built for the pilot: `AppspaceJobRunner`, `SampleJob` per appspace,
+  `causeway.jobs.appspace-ids`. Job identity `appspace_jobrunner`. Tests: 94 pass. Not run live. A2 next.
 
 ## Outcome of this phase
 
@@ -802,6 +804,22 @@ is refused without that row. `sven` is not used.
 identity reaches all of them. Mitigations: each run checks membership for its own appspace before it binds; each
 trigger carries one appspace; runs are audited with the appspace id. Per-appspace users are the alternative if the
 blast radius is not acceptable.
+
+**J1 result (12 Dec 2026, pilot). Built, not run live.**
+- `AppspaceJobRunner.runIn(appspaceId, jobName, work)` checks that the job user is unlocked, that the appspace exists,
+  that the job user has a membership, and that the appspace is ACTIVE. Each refusal writes a REFUSED audit row and throws,
+  so the work does not run. A GRANTED row is written when a run starts. The appspace is bound only for the work, and the
+  binding is cleared in a `finally`.
+- `SampleJob` needs an appspace in its job data and runs as `appspace_jobrunner`. It has no default appspace.
+- `QuartzModule` schedules one job and one trigger per UUID in `causeway.jobs.appspace-ids`. The property is empty by
+  default, so nothing is scheduled. An invalid UUID stops startup.
+- Provisioning before the property is set: create the Secman user `appspace_jobrunner` with the role
+  `appspace_jobrunner`, add an `appspace_membership` row for each listed appspace, then set the property. Without the
+  membership every run is refused and audited.
+- Behaviour change: `SampleJob` no longer runs by default. It runs only after the property is set.
+- Tests: `AppspaceJobRunner_Test` (8), `SampleJob_Test` (3), `QuartzModule_Test` (3). Webapp suite 94 pass.
+  `ValidateDomainModel_IntegTest` and `Smoke_IntegTest` boot with the new wiring.
+- Not built: A2 (Admin UI selection). The scheduler uses the memory job store, so one app instance only.
 
 Current state. `SampleJob` (Quartz, every 60 seconds, memory job store) runs as `sven` with no appspace. The
 `AppspaceSessionListener` then falls back to `eclipselink.appspace.default-id`, and `AppspaceAuthorizor` decides unbound

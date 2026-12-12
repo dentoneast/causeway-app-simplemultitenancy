@@ -132,6 +132,10 @@ before it binds the appspace, and is refused without it. Each run is audited (GR
 membership failure). The job never uses `sven` and never falls back to the default appspace. Accepted issue: one
 identity spans all appspaces; the per-run membership check limits each run to its own appspace.
 
+Provisioning before a job runs: create the Secman user `appspace_jobrunner` with the role `appspace_jobrunner`, add an
+`appspace_membership` row for each appspace in `causeway.jobs.appspace-ids`, then set that property. The property is
+empty by default, so no job is scheduled until it is set.
+
 ## 5. Row-level security (data level)
 
 The appspace binding also controls which rows the database returns.

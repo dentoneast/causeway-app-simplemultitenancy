@@ -284,6 +284,9 @@ To apply this recipe to another Causeway multi-module application:
 - 12 Dec 2026: Unattended work and the Admin UI (plan, "Appspace for unattended work"): J1 (one trigger per appspace)
   and A2 (selection after sign-in) confirmed. The job runs as the Secman role `appspace_jobrunner` with a membership
   in each appspace it runs in. Accepted issue: one identity spans all appspaces. Built in order: J1, then A2.
+- 12 Dec 2026: J1 built for the pilot. `AppspaceJobRunner` refuses a run without membership in an ACTIVE appspace and
+  audits each run. `SampleJob` runs per appspace from `causeway.jobs.appspace-ids` (empty by default: no job runs).
+  Tests: 94 pass. A2 not started.
 - 12 Dec 2026: Phase 4B step 4 (Causeway bridge) done for the pilot. The filter binds the verified appspace when it
   publishes the identity and clears it in a `finally` around the chain. Causeway's interaction filter owns the
   interaction lifetime. `BearerAuthenticator` is package-private. Test: `BearerTokenFilter_Test` (15), and the
