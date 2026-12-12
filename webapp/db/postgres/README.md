@@ -97,6 +97,16 @@ docker exec -e PG_MIGRATOR_PASSWORD='<migrator password>' \
 
 `docker-compose.yml` mounts this folder and `setup.sh` into the `postgres` service. Set `PG_MIGRATOR_PASSWORD` and `PG_RUNTIME_PASSWORD` in `.env`. The roles must exist before the app's Flyway migrations run, because migration `V2026.12.05.10.05` creates a policy for `appuser_runtime`. The init script runs only when the data volume is empty. If the volume was initialised without these scripts, run `docker compose down -v` once.
 
+## Appspace membership (plan 4B)
+
+`membership-grant.sql` refuses a user with no Secman account. Provision the account first, then grant membership:
+
+```bash
+psql -v username=alice -v slug=acme -v role=APPSPACE_ADMIN -f membership-grant.sql
+```
+
+Membership alone is not enough for GraphQL. Causeway authorization also needs the user's Secman roles, otherwise `listAll` is hidden and the GraphQL call fails with `DataFetchingException` (`Not authorized to view`). Grant the roles in `causewayextsecman.applicationuserroles`. For a test user, use the same roles as the admin test user: `simple-superuser` and `causeway-ext-secman-user`. These are dev test data, not a production process. Role ids differ per database; look them up by name.
+
 ## Notes
 
 - Schema names are lowercase. Unquoted identifiers in the Flyway migrations fold to lowercase (for example `causewayExtSecman` becomes `causewayextsecman`).

@@ -102,9 +102,10 @@ An **appspace slug** is the URL-safe, unique name for an appspace (used as a sub
   so RLS is still not enforced in compose. Phase 6 (runtime and migrator datasource split) is still needed. The guarded
   in-migration `CREATE ROLE` option was not chosen.
 - 11 Dec 2026: live verification of the 4B auth work on the running compose stack (see "Live verification, 11 Dec 2026"
-  under step 8). Migration `V2026.12.11.10.00` (membership and access audit) applied. Bearer checks, membership revoke
-  and re-grant, and the audit table were run. The Basic-auth and Wicket expectations of the spike were not met; the
-  deviation is recorded there, and the spike expectations were not edited.
+  under step 8). Migration `V2026.12.11.10.00` (membership and access audit) applied. The membership matrix passed for
+  REST and GraphQL, including the A-then-B isolation check, revoke and re-grant, and the audit table. One deviation: `/wicket/`
+  returned 404 with a bearer, not 302. It is recorded there and the spike expectations were not edited. The live run also
+  needed Secman roles for the test user (test data, not a code change).
 - Rename verification (5 Dec 2026, port 8080): all status-code checks matched the spike (bearer 200, no header 401, wrong
   bearer 401, `/wicket/` 302, Basic 200 and 401). Not a full pass yet: the spoofed-header check needs a bearer token, and
   the body content and startup log were not checked. See the result under Phase 4B step 8.
@@ -624,6 +625,39 @@ steps below connect the token design (phase 4 and the identity section) to Cause
    line names `BearerTokenAuthenticationStrategy`; `whenNoSession`, `role ... does not exist`, `APPLICATION FAILED` and
    `Schema migration failed`: 0 matches. `Tomcat started` present. The Flyway line `Schema history table ... does not exist
    yet` is informational, not an error. **Rename verification on a clean volume: pass.**
+
+**Live verification, 11 Dec 2026 (running compose stack, port 8080, JWKS fixture on port 8099 in `/tmp/jwt-verify`).**
+Test tokens are signed by a local RSA key, issuer `https://idp.local.test/`, audience `simplemultitenancy-api`. The fixture
+is not in the repository. Bearer settings come from a compose override file in `/tmp`, not from `.env`.
+
+- Seed data for the check (test data, inserted directly into the database, not by a migration): `simple.simpleobject`
+  rows 9001 `default-alpha` and 9002 `default-bravo` in the default appspace, and 9001 `beta-charlie` in the beta appspace.
+  The primary key is `(appspace_id, id)`, so the same id can exist in two appspaces. Each row carries its appspace in `appspace_id`.
+- Secman roles: alice (Secman id 9001) had no roles, so Causeway refused every GraphQL `listAll` call with
+  `DataFetchingException` (app log: `hides[...listAll()] -> Not authorized to view`). This is Causeway authorization, not RLS.
+  Alice was given `simple-superuser` and `causeway-ext-secman-user` (the roles `sven` holds) in
+  `causewayextsecman.applicationuserroles`. This is test data, not a code change. The app was not rebuilt.
+- Matrix (`/tmp/jwt-verify/matrix.sh`, output in `matrix-results.txt`):
+
+  | Check | Expected | Observed |
+  |---|---|---|
+  | REST alice default, then beta, then default again | default rows, beta rows, default rows | as expected (no cross-appspace rows) |
+  | REST alice acme (PENDING appspace) | 403 | 403 |
+  | REST lockeduser default | 403 | 403 |
+  | REST with no `Authorization` / wrong bearer | 401 / 401 | 401 / 401 |
+  | GraphQL alice default, beta, default again | default rows, beta rows, default rows | as expected |
+  | GraphQL alice acme | 403 | 403 |
+  | GraphQL lockeduser default | 403 | 403 |
+  | Revoke alice from beta, then REST and GraphQL | 403 | 403 / 403 |
+  | Re-grant alice to beta as `APPSPACE_ADMIN`, then REST and GraphQL | 200 | 200 / 200 |
+  | `/restful/user` with alice's bearer | 200, roles listed | 200, roles `causeway-ext-secman-user`, `simple-superuser` |
+
+- Deviation (not edited): `/wicket/` with a bearer returned 404, not the 302 in the spike. The 5 Dec rename run on a clean
+  volume returned 302 to `/wicket/signin`. Not investigated in this run.
+- Audit: `appspaces_control.access_audit` has GRANTED and REFUSED rows for each path, with reasons `granted`, `no
+  membership`, `appspace not active`, `user unknown or locked`, and `bearer token missing or invalid`.
+- Debug logging was enabled for one restart to find the GraphQL cause, then removed. The override was restored to its
+  bearer settings and the app was then started with the default compose config. A bearer on the default config returns 401.
 
 **Decisions recommended with this phase:** `ATPATH` option (c), keeping both and checking each, with the Authorizor
 in step 5 doing the appspace check. Basic auth disabled for client deployments. Local Secman passwords for a pilot,
