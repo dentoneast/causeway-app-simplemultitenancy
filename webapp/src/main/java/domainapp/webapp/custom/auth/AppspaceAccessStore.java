@@ -1,5 +1,6 @@
 package domainapp.webapp.custom.auth;
 
+import java.time.Instant;
 import java.util.Optional;
 import java.util.UUID;
 
@@ -11,8 +12,20 @@ import java.util.UUID;
  */
 interface AppspaceAccessStore {
 
-    /** Membership of a user in an appspace, and the appspace status (for example ACTIVE). */
-    record AppspaceAccess(boolean member, String status) {}
+    /**
+     * Membership of a user in an appspace, the appspace status (for example ACTIVE), and its entitlement.
+     * {@code validUntil} is null when the appspace does not expire.
+     */
+    record AppspaceAccess(boolean member, String status, Instant validUntil, int graceDays) {
+
+        /** An appspace that does not expire, with the default grace period. */
+        AppspaceAccess(final boolean member, final String status) {
+            this(member, status, null, DEFAULT_GRACE_DAYS);
+        }
+    }
+
+    /** Default grace period in days, the same as the column default in V2026.12.12.10.00. */
+    int DEFAULT_GRACE_DAYS = 14;
 
     enum Outcome { GRANTED, REFUSED }
 

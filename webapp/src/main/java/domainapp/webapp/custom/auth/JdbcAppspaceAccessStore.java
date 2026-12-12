@@ -1,5 +1,6 @@
 package domainapp.webapp.custom.auth;
 
+import java.time.OffsetDateTime;
 import java.util.Optional;
 import java.util.UUID;
 
@@ -34,11 +35,20 @@ class JdbcAppspaceAccessStore implements AppspaceAccessStore {
 
     @Override
     public Optional<AppspaceAccess> lookup(final String username, final UUID appspaceId) {
-        final ResultSetExtractor<Optional<AppspaceAccess>> firstRow = rs -> rs.next()
-                ? Optional.of(new AppspaceAccess(rs.getBoolean("is_member"), rs.getString("appspace_status")))
-                : Optional.empty();
+        final ResultSetExtractor<Optional<AppspaceAccess>> firstRow = rs -> {
+            if (!rs.next()) {
+                return Optional.empty();
+            }
+            final OffsetDateTime validUntil = rs.getObject("valid_until", OffsetDateTime.class);
+            return Optional.of(new AppspaceAccess(
+                    rs.getBoolean("is_member"),
+                    rs.getString("appspace_status"),
+                    validUntil == null ? null : validUntil.toInstant(),
+                    rs.getInt("grace_days")));
+        };
         return jdbc.query(
-                "SELECT is_member, appspace_status FROM appspaces_control.func_check_access(?, ?)",
+                "SELECT is_member, appspace_status, valid_until, grace_days"
+                        + " FROM appspaces_control.func_check_access(?, ?)",
                 firstRow,
                 username,
                 appspaceId);

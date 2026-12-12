@@ -5,6 +5,10 @@ import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import java.time.Clock;
+import java.time.Duration;
+import java.time.Instant;
+import java.time.ZoneOffset;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Optional;
@@ -55,7 +59,7 @@ class AppspaceAccessGate_Test {
 
     @Test
     void grantsUnlockedMemberOfActiveAppspace() {
-        var verdict = gate.decide(USER, APPSPACE, PATH, CLIENT);
+        var verdict = gate.decide(USER, APPSPACE, "GET", PATH, CLIENT);
 
         assertTrue(verdict.granted());
         assertEquals("granted", verdict.reason());
@@ -70,7 +74,7 @@ class AppspaceAccessGate_Test {
     void refusesLockedOrUnknownUser() {
         store.unlocked = false;
 
-        var verdict = gate.decide(USER, APPSPACE, PATH, CLIENT);
+        var verdict = gate.decide(USER, APPSPACE, "GET", PATH, CLIENT);
 
         assertFalse(verdict.granted());
         assertEquals("user unknown or locked", verdict.reason());
@@ -81,7 +85,7 @@ class AppspaceAccessGate_Test {
     void refusesUnknownAppspace() {
         store.access = Optional.empty();
 
-        var verdict = gate.decide(USER, APPSPACE, PATH, CLIENT);
+        var verdict = gate.decide(USER, APPSPACE, "GET", PATH, CLIENT);
 
         assertFalse(verdict.granted());
         assertEquals("appspace unknown", verdict.reason());
@@ -92,7 +96,7 @@ class AppspaceAccessGate_Test {
     void refusesUserWithoutMembershipAndKeepsStatusForAudit() {
         store.access = Optional.of(new AppspaceAccess(false, "ACTIVE"));
 
-        var verdict = gate.decide(USER, APPSPACE, PATH, CLIENT);
+        var verdict = gate.decide(USER, APPSPACE, "GET", PATH, CLIENT);
 
         assertFalse(verdict.granted());
         assertEquals("no membership", verdict.reason());
@@ -101,22 +105,112 @@ class AppspaceAccessGate_Test {
 
     @Test
     void refusesMemberOfAppspaceThatIsNotActive() {
-        for (var status : List.of("PENDING", "SUSPENDED", "ARCHIVED")) {
+        for (var status : List.of("SUSPENDED", "ARCHIVED")) {
             store.access = Optional.of(new AppspaceAccess(true, status));
 
-            var verdict = gate.decide(USER, APPSPACE, PATH, CLIENT);
+            var verdict = gate.decide(USER, APPSPACE, "GET", PATH, CLIENT);
 
             assertFalse(verdict.granted(), status);
             assertEquals("appspace not active", verdict.reason(), status);
         }
-        assertEquals(3, store.audit.size());
+        assertEquals(2, store.audit.size());
+    }
+
+    @Test
+    void refusesPendingAppspaceAsNotYetProvisioned() {
+        store.access = Optional.of(new AppspaceAccess(true, "PENDING"));
+
+        var verdict = gate.decide(USER, APPSPACE, "GET", PATH, CLIENT);
+
+        assertFalse(verdict.granted());
+        assertEquals("not yet provisioned", verdict.reason());
+        assertEquals("PENDING", store.audit.get(0).appspaceStatus());
+    }
+
+    @Test
+    void grantsBeforeExpiry() {
+        store.access = Optional.of(new AppspaceAccess(true, "ACTIVE", NOW.plusSeconds(60), 14));
+
+        assertEquals("granted", gate(NOW).decide(USER, APPSPACE, "GET", PATH, CLIENT).reason());
+    }
+
+    @Test
+    void grantsWithinGracePeriodAndAuditsIt() {
+        store.access = Optional.of(new AppspaceAccess(true, "ACTIVE", NOW.minus(Duration.ofDays(3)), 14));
+
+        var verdict = gate(NOW).decide(USER, APPSPACE, "GET", PATH, CLIENT);
+
+        assertTrue(verdict.granted());
+        assertEquals("granted in grace period", verdict.reason());
+        assertEquals("granted in grace period", store.audit.get(0).reason());
+    }
+
+    @Test
+    void refusesAfterGracePeriodAsExpired() {
+        store.access = Optional.of(new AppspaceAccess(true, "ACTIVE", NOW.minus(Duration.ofDays(15)), 14));
+
+        var verdict = gate(NOW).decide(USER, APPSPACE, "GET", PATH, CLIENT);
+
+        assertFalse(verdict.granted());
+        assertEquals("expired", verdict.reason());
+        assertEquals(Outcome.REFUSED, store.audit.get(0).outcome());
+    }
+
+    @Test
+    void zeroGraceDaysExpiresAtValidUntil() {
+        store.access = Optional.of(new AppspaceAccess(true, "ACTIVE", NOW.minusSeconds(1), 0));
+
+        assertEquals("expired", gate(NOW).decide(USER, APPSPACE, "GET", PATH, CLIENT).reason());
+    }
+
+    @Test
+    void refusesWritesWithinGracePeriodAndKeepsReads() {
+        store.access = Optional.of(new AppspaceAccess(true, "ACTIVE", NOW.minus(Duration.ofDays(3)), 14));
+
+        for (var method : List.of("POST", "PUT", "PATCH", "DELETE")) {
+            var verdict = gate(NOW).decide(USER, APPSPACE, method, "/restful/objects/x", CLIENT);
+            assertFalse(verdict.granted(), method);
+            assertEquals("write refused in grace period", verdict.reason(), method);
+        }
+        for (var method : List.of("GET", "HEAD", "OPTIONS")) {
+            assertTrue(gate(NOW).decide(USER, APPSPACE, method, PATH, CLIENT).granted(), method);
+        }
+    }
+
+    @Test
+    void writesAreUnaffectedBeforeExpiry() {
+        store.access = Optional.of(new AppspaceAccess(true, "ACTIVE", NOW.plusSeconds(60), 14));
+
+        assertEquals("granted", gate(NOW).decide(USER, APPSPACE, "POST", PATH, CLIENT).reason());
+    }
+
+    @Test
+    void refusesGraphQlPostWithinGracePeriod() {
+        store.access = Optional.of(new AppspaceAccess(true, "ACTIVE", NOW.minus(Duration.ofDays(3)), 14));
+
+        assertFalse(gate(NOW).decide(USER, APPSPACE, "POST", "/graphql", CLIENT).granted());
+        assertTrue(gate(NOW).decide(USER, APPSPACE, "GET", "/graphql", CLIENT).granted());
+    }
+
+    @Test
+    void isWriteClassifiesMethodsAndGraphQl() {
+        assertFalse(AppspaceAccessGate.isWrite("get", "/restful/x"));
+        assertTrue(AppspaceAccessGate.isWrite("POST", "/restful/x"));
+        assertTrue(AppspaceAccessGate.isWrite("POST", "/graphql/"));
+        assertFalse(AppspaceAccessGate.isWrite("GET", "/graphql"));
+    }
+
+    private static final Instant NOW = Instant.parse("2026-12-12T10:00:00Z");
+
+    private AppspaceAccessGate gate(final Instant now) {
+        return new AppspaceAccessGate(store, Clock.fixed(now, ZoneOffset.UTC));
     }
 
     @Test
     void auditsEveryOutcome() {
-        gate.decide(USER, APPSPACE, PATH, CLIENT);
+        gate.decide(USER, APPSPACE, "GET", PATH, CLIENT);
         store.unlocked = false;
-        gate.decide(USER, APPSPACE, PATH, CLIENT);
+        gate.decide(USER, APPSPACE, "GET", PATH, CLIENT);
         gate.refuseUnidentified("bearer token missing or invalid", PATH, CLIENT);
 
         assertEquals(List.of(Outcome.GRANTED, Outcome.REFUSED, Outcome.REFUSED),
@@ -139,6 +233,6 @@ class AppspaceAccessGate_Test {
         store.failOnRecord = new DataAccessResourceFailureException("audit table unavailable");
 
         assertThrows(DataAccessResourceFailureException.class,
-                () -> gate.decide(USER, APPSPACE, PATH, CLIENT));
+                () -> gate.decide(USER, APPSPACE, "GET", PATH, CLIENT));
     }
 }

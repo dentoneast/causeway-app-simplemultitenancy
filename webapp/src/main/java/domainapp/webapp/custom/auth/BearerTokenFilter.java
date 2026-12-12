@@ -75,7 +75,7 @@ public class BearerTokenFilter implements Filter {
                 return;
             }
             var identity = verified.get();
-            var verdict = gate.decide(identity.user(), identity.appspaceId(), path, client);
+            var verdict = gate.decide(identity.user(), identity.appspaceId(), httpRequest.getMethod(), path, client);
             if (!verdict.granted()) {
                 log.info("request refused for user {} in appspace {}: {}",
                         identity.user(), identity.appspaceId(), verdict.reason());

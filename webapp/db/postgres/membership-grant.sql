@@ -11,6 +11,8 @@
 -- Optional psql variables:
 --   role       APPSPACE_MEMBER (default), APPSPACE_ADMIN or APPSPACE_VIEWER
 --   action     grant (default) or revoke
+--   enforce_limits  off (default) or on. Plan user limit (Phase 4C): off prints a NOTICE when a new membership
+--              would exceed appspace_plan.max_users; on refuses the grant.
 --
 -- Examples:
 --   psql -v username=alice -v slug=acme -v role=APPSPACE_ADMIN -f membership-grant.sql
@@ -29,12 +31,17 @@
 \else
 \set action 'grant'
 \endif
+\if :{?enforce_limits}
+\else
+\set enforce_limits 'off'
+\endif
 
 -- Pass values to the DO block through session settings (psql does not substitute inside $$ strings).
 SELECT set_config('membership.username', :'username', false),
        set_config('membership.slug', :'slug', false),
        set_config('membership.role', :'role', false),
-       set_config('membership.action', :'action', false)
+       set_config('membership.action', :'action', false),
+       set_config('membership.enforce_limits', :'enforce_limits', false)
 \g /dev/null
 
 DO $$
@@ -43,10 +50,16 @@ DECLARE
     v_slug   text := current_setting('membership.slug');
     v_role   text := current_setting('membership.role');
     v_action text := current_setting('membership.action');
+    v_enforce text := current_setting('membership.enforce_limits');
     v_appspace uuid;
     v_status   text;
     v_rows     integer;
+    v_max      integer;
+    v_count    integer;
 BEGIN
+    IF v_enforce NOT IN ('on', 'off') THEN
+        RAISE EXCEPTION 'enforce_limits must be on or off, not "%"', v_enforce;
+    END IF;
     IF v_action NOT IN ('grant', 'revoke') THEN
         RAISE EXCEPTION 'action must be grant or revoke, not "%"', v_action;
     END IF;
@@ -84,6 +97,27 @@ BEGIN
     END IF;
     IF v_status <> 'UNLOCKED' THEN
         RAISE NOTICE 'Secman user % is % (the application refuses locked users)', v_user, v_status;
+    END IF;
+
+    -- Plan limit on users (Phase 4C). Counted only for a new membership: a role change adds no user.
+    -- Off by default: the limit is reported as a NOTICE. Set enforce_limits=on to refuse the grant.
+    IF NOT EXISTS (SELECT 1 FROM appspaces_control.appspace_membership m
+                    WHERE m.appspace_id = v_appspace AND m.username = v_user) THEN
+        SELECT p.max_users INTO v_max
+          FROM appspaces_control.appspace_registry r
+          JOIN appspaces_control.appspace_plan p ON p.plan_code = r.plan_code
+         WHERE r.appspace_id = v_appspace;
+        IF v_max IS NOT NULL THEN
+            SELECT count(*) INTO v_count
+              FROM appspaces_control.appspace_membership m
+             WHERE m.appspace_id = v_appspace;
+            IF v_count >= v_max THEN
+                IF v_enforce = 'on' THEN
+                    RAISE EXCEPTION 'plan user limit reached in %: % of % users', v_slug, v_count, v_max;
+                END IF;
+                RAISE NOTICE 'plan user limit reached in % (not enforced): % of % users', v_slug, v_count, v_max;
+            END IF;
+        END IF;
     END IF;
 
     INSERT INTO appspaces_control.appspace_membership (appspace_id, username, role)
