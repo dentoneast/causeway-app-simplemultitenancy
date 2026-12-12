@@ -14,6 +14,12 @@ import org.apache.causeway.extensions.secman.applib.user.dom.ApplicationUserStat
 /**
  * Accepts only {@link BearerAuthenticationRequest}, which is produced solely by the strategy from a verified token.
  * <p>
+ * Identity mapping (plan 4B, step 2): the verified subject is matched exactly (case-sensitive) against the unique
+ * {@code username} column of {@code causewayextsecman.applicationuser}. That gives at most one Secman user. The
+ * interaction is opened for the stored user's username. Users are global; appspace membership scopes them, not this
+ * class. The stable column is {@code username} for the pilot (local Secman users). An {@code external_subject} column
+ * is added only when an external IdP is adopted.
+ * <p>
  * The verified subject must name an existing, unlocked Secman user. Otherwise the request is refused, so a token
  * for an unknown subject never opens an interaction. There is no password check: the signature was verified upstream.
  */
@@ -40,7 +46,7 @@ class BearerAuthenticator implements Authenticator {
         return applicationUserRepository.findByUsername(name)
                 .filter(appUser -> ApplicationUserStatus.isUnlocked(appUser.getStatus()))
                 .map(appUser -> InteractionContext.ofUserWithSystemDefaults(
-                        UserMemento.ofNameAndRoleNames(name, Stream.empty()).withAuthenticationCode(code)))
+                        UserMemento.ofNameAndRoleNames(appUser.getUsername(), Stream.empty()).withAuthenticationCode(code)))
                 .orElse(null);
     }
 

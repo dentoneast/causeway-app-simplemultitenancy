@@ -53,6 +53,14 @@ Client-supplied headers cannot set the verified user or appspace. Those attribut
 
 Required claims are `sub`, `iss`, `aud`, `exp` and `appspace_id`. A token missing any of them is refused.
 
+### Identity mapping (`sub` to Secman user)
+
+- The token `sub` is matched exactly (case-sensitive) against the unique `username` of `causewayextsecman.applicationuser`. It matches at most one user. `Alice` does not match `alice`.
+- Only an `UNLOCKED` user is accepted. Unknown and locked users are refused.
+- Users are global. Appspace membership (section 4) decides which appspaces a user may enter.
+- The stable identifier is `username` for the pilot (local Secman users). An `external_subject` column will be added only when an external IdP is adopted; until then the Secman username must equal the token `sub`.
+- Tested by `BearerAuthenticator_Test` (6 tests).
+
 **Fail closed:** if `CAUSEWAY_AUTH_BEARER_JWK_SET_URI`, `CAUSEWAY_AUTH_BEARER_ISSUER` or `CAUSEWAY_AUTH_BEARER_AUDIENCE` is empty, every bearer token is refused. The app logs a warning at startup in that case.
 
 Refusals return `401` with `WWW-Authenticate: Bearer`. The response body does not say which check failed. The reason is written to the audit table and to the debug log.
@@ -154,7 +162,7 @@ Test checklist for a new JWKS source:
 
 ### Grant access to a user
 
-1. Create the Secman user in `causewayextsecman.applicationuser` (username must equal the token `sub`), with status `UNLOCKED`.
+1. Create the Secman user in `causewayextsecman.applicationuser` (username must equal the token `sub` exactly, case-sensitive), with status `UNLOCKED`.
 2. Grant the Secman roles needed for the actions the user performs, for example `causeway-ext-secman-user` and the module role. Roles are rows in `causewayextsecman.applicationuserroles`.
 3. Add the user to the appspace in `appspaces_control.appspace_membership`. Role values are `APPSPACE_MEMBER` or `APPSPACE_ADMIN`.
 4. Check that the appspace is `ACTIVE`.
@@ -239,6 +247,7 @@ Not verified: the `/custom/` endpoint under the same matrix, and cookie-based or
 ## 11. Known gaps
 
 - The identity source (IdP) is not chosen. Token issuance is not part of this app.
+- `external_subject` (IdP mapping) is not built. The pilot maps by `username` only.
 - `webapp/.env.example` does not list the `BEARER_*` variables.
 - Basic authentication is off, but the cookie and session behaviour of the Restful and GraphQL endpoints has not been tested.
 - The SQL Server equivalent (role split and TRUNCATE trigger) is not implemented.

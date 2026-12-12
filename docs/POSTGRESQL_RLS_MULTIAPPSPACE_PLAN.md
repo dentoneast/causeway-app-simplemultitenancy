@@ -224,6 +224,10 @@ An **appspace slug** is the URL-safe, unique name for an appspace (used as a sub
   provisioning generator. Commits `443ef6b`, `0933c62`, `424eb9b` and `05ae360`. Corrected the resolver references:
   the bind path calls `appspaces_control.func_check_access`, and `func_resolve_appspace` lives in `appspaces_control`.
   Gap recorded: grace and expiry are enforced on bearer paths only; cookie and session access is not yet gated.
+- 12 Dec 2026: Phase 4B step 2 (identity mapping) done for the pilot. Decision: `username` is the stable column, matched
+  exactly against the unique Secman column. `external_subject` is deferred to an external IdP (open item 2). Code change:
+  `BearerAuthenticator` opens the interaction for the stored username. New test `BearerAuthenticator_Test` (6 pass).
+  Status table and step 2 text updated. The running stack is not redeployed for this change.
 
 ## Outcome of this phase
 
@@ -508,7 +512,7 @@ step is built; the gap is listed.
 | Step | Status | Evidence and gap |
 |---|---|---|
 | 1 Spike | Done | 5 Dec and 6 Dec (clean volume) runs. A query as a mapped user with the appspace UUID set was run live on 11 Dec. |
-| 2 Identity mapping | Partial | The token `sub` is looked up with `findByUsername` in `BearerAuthenticator`; locked users are refused. No `external_subject` column; IdP mapping is not built. |
+| 2 Identity mapping | Done for the pilot (12 Dec 2026) | The token `sub` is matched exactly (case-sensitive) to the unique `username` of one `causewayextsecman.applicationuser` row; locked and unknown users are refused; the interaction uses the stored username. Unit tests: `BearerAuthenticator_Test` (6 pass). No `external_subject` column: it is deferred until an external IdP is adopted (open item 2). |
 | 3 Token filter | Partial | `BearerTokenVerifier` checks the RS256 signature (JWKS), `iss`, `aud`, `exp`, `sub` and `appspace_id`. Client paths (`/restful`, `/graphql`, `/custom`, `/api`) need a valid token. Gap: no membership version; the membership is checked on every request instead. |
 | 4 Causeway bridge | Partial | `BearerAuthenticator` is package-private and accepts only the filter's request type. The strategy reads only the filter's attribute. Gap: the appspace is cleared at the start of each request, not in `finally`; async hand-off is not addressed. |
 | 5 Appspace-aware Authorizor | Not built | There is no `Authorizor` class in the repo. Secman permissions apply globally. The appspace refusals in the matrix come from `AppspaceAccessGate`, not from an Authorizor. |
@@ -561,6 +565,17 @@ step is built; the gap is listed.
 2. **Identity mapping.** The token `sub` maps to exactly one `ApplicationUser`, through a stable column (`username`, or
    a new `external_subject` when an IdP is used). Users stay global. Appspace membership (identity section, step 3)
    is what scopes them.
+
+   **Result (12 Dec 2026, pilot).** Done for the pilot, with local Secman users (decision 2, option (i)).
+   - Stable column: `username`. It is `UNIQUE` (`ApplicationUser__username__UNQ`), and Secman's `findByUsername` is an
+     exact match (`u.username = :username`). So a `sub` maps to at most one user, and `Alice` does not match `alice`.
+   - `BearerAuthenticator` refuses a null name, an unknown name and a `LOCKED` user. It opens the interaction for the
+     stored `ApplicationUser.getUsername()`, not the raw token text. The two are equal under the exact match.
+   - The gate (`JdbcAppspaceAccessStore.isUnlockedUser`) applies the same exact match and the unlock rule on every request.
+   - Tests: `BearerAuthenticator_Test` (6 pass, `mvn -o test` for the auth classes: 17 pass in total).
+   - Not built: `external_subject`. Add it, with a migration and a lookup order, only when an external IdP is adopted
+     (open item 2, option (ii)). Until then, the Secman username must equal the token `sub`.
+   - Live rerun not done: the change is behaviour-neutral for the exact match and is not yet deployed to the running stack.
 
 3. **Token filter.** Verify the signature, issuer, audience, expiry, the `appspace_id` claim and the membership
    version. Apply it to `/api/v1/appspaces/**` and to every Causeway endpoint that clients call. Deny unmapped paths by
@@ -1126,6 +1141,7 @@ Still open. These are build work, not decisions:
 - Deferred (9 Dec 2026, decided by user): SQL Server break-glass audit has no TRUNCATE trigger and no role split.
   Not covered by the break-glass runbook, which is PostgreSQL only.
 - Deferred (9 Dec 2026, decided by user): Jib push to `docker.io`.
+- Deferred (12 Dec 2026, per open item 2): `external_subject` column and IdP mapping. Needed only when an external IdP is adopted.
 - Deferred (11 Dec 2026, decided by user): EclipseLink shared-cache isolation test (Phase 5 pre-work, step 1). Reads
   may cross appspaces through the cache until it is run and any fix is decided.
 

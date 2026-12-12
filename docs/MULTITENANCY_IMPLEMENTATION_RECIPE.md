@@ -128,7 +128,7 @@ Status per step (from the plan, 12 Dec 2026 table; reproduced here as of 11 Dec 
 | Step | Status | Gap |
 |---|---|---|
 | 1 Spike | Done | None for the tested paths |
-| 2 Identity mapping | Partial | No `external_subject` column; no IdP mapping. Lookup is by username, and locked users are refused |
+| 2 Identity mapping | Done for the pilot | Exact, case-sensitive match of the token `sub` to the unique Secman `username`; locked and unknown users refused. `BearerAuthenticator_Test`. No `external_subject` (deferred until an external IdP) |
 | 3 Token filter | Partial | No membership version; membership is checked on every request |
 | 4 Causeway bridge | Partial | Appspace is cleared at the start of each request, not in `finally`; async hand-off not addressed |
 | 5 Appspace-aware Authorizor | Not built | No `Authorizor` class. Refusals come from `AppspaceAccessGate` |
@@ -249,7 +249,7 @@ To apply this recipe to another Causeway multi-module application:
 
 ## 8. Known gaps
 
-- Phase 4B steps 2 to 6 and 8 are partial (see the 4B table).
+- Phase 4B steps 3 to 6 and 8 are partial (see the 4B table). Step 2 is done for the pilot; `external_subject` is deferred.
 - Step 5 (appspace-aware Authorizor) is not built.
 - Token issuance (exchange endpoint) is not built; the pilot token stub was replaced by JWKS verification (`91d5047`).
 - `webapp/.env.example` does not list the `CAUSEWAY_AUTH_BEARER_*` variables (not changed; documented in
@@ -273,3 +273,6 @@ To apply this recipe to another Causeway multi-module application:
 - 11 Dec 2026: initial version, based on commits `6abe7b8` to `e2219f5`. Phase 4B status as recorded on 12 Dec 2026
   in the plan, with the statuses above reproduced as of 11 Dec 2026.
 - 12 Dec 2026: Phase 4C (plans, expiry, grace, provisioning generator) recorded. Migration `V2026.12.12.10.00`.
+- 12 Dec 2026: Phase 4B step 2 (identity mapping) done for the pilot. `BearerAuthenticator` opens the interaction for the
+  stored Secman username. Test: `BearerAuthenticator_Test`. Decision: `username` is the stable column; `external_subject`
+  is deferred until an external IdP is adopted.
