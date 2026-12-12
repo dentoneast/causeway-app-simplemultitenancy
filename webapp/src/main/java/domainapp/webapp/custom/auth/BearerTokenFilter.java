@@ -29,7 +29,8 @@ import domainapp.webapp.custom.appspace.AppspaceRequestContext;
  * attributes, which the Restful Objects strategy, the GraphQL interceptor and the custom controllers read.
  * <p>
  * Every outcome for these paths writes an audit row. A request that cannot be audited is refused with 503.
- * Other paths pass through unchanged.
+ * Paths outside both lists (see {@link #isPublic}) are refused with 404 and audited, so an endpoint is reachable only
+ * when it is listed here on purpose.
  */
 @Component
 @Order(Ordered.HIGHEST_PRECEDENCE)
@@ -60,12 +61,25 @@ public class BearerTokenFilter implements Filter {
         AppspaceRequestContext.clear();
 
         var path = pathWithinApplication(httpRequest);
+        var client = httpRequest.getRemoteAddr();
         if (!requiresBearer(path)) {
-            chain.doFilter(request, response);
+            if (isPublic(path)) {
+                chain.doFilter(request, response);
+                return;
+            }
+            // Deny by default (plan 4B, step 3): a path that is neither a client API nor a listed public path is
+            // refused before Causeway runs, and the refusal is audited.
+            try {
+                gate.refuseUnidentified("path not mapped to a client API", path, client);
+            } catch (DataAccessException e) {
+                log.error("access check unavailable, refusing request: {}", e.getMessage());
+                httpResponse.sendError(HttpServletResponse.SC_SERVICE_UNAVAILABLE, "access check unavailable");
+                return;
+            }
+            httpResponse.sendError(HttpServletResponse.SC_NOT_FOUND);
             return;
         }
 
-        var client = httpRequest.getRemoteAddr();
         try {
             var verified = bearerToken(httpRequest).flatMap(verifier::verify);
             if (verified.isEmpty()) {
@@ -108,6 +122,20 @@ public class BearerTokenFilter implements Filter {
                 || path.equals("/graphql") || path.startsWith("/graphql/")
                 || path.startsWith("/custom/")
                 || path.startsWith("/api/");
+    }
+
+    /**
+     * Paths that pass through without a token because they carry no client data: the landing page and its static
+     * assets, the GraphiQL IDE (its queries go to {@code /graphql}, which needs a token), the health probe, and
+     * {@code /wicket}, which {@link AdminUiGateFilter} hides unless the Admin UI profile is active.
+     * Anything else is not public. Swagger UI is deliberately not listed, so it is refused.
+     */
+    static boolean isPublic(final String path) {
+        return path.equals("/") || path.equals("/index.html")
+                || path.startsWith("/css/") || path.startsWith("/images/")
+                || path.equals("/graphiql") || path.startsWith("/graphiql/")
+                || path.equals("/actuator/health") || path.startsWith("/actuator/health/")
+                || path.equals("/wicket") || path.startsWith("/wicket/");
     }
 
     private static Optional<String> bearerToken(final HttpServletRequest request) {

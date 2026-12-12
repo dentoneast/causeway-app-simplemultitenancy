@@ -129,7 +129,7 @@ Status per step (from the plan, 12 Dec 2026 table; reproduced here as of 11 Dec 
 |---|---|---|
 | 1 Spike | Done | None for the tested paths |
 | 2 Identity mapping | Done for the pilot | Exact, case-sensitive match of the token `sub` to the unique Secman `username`; locked and unknown users refused. `BearerAuthenticator_Test`. No `external_subject` (deferred until an external IdP) |
-| 3 Token filter | Partial | No membership version; membership is checked on every request |
+| 3 Token filter | Done for the pilot | RS256/JWKS, `iss`, `aud`, `exp`, `sub`, `appspace_id` verified. Deny by default: unlisted paths return 404 and are audited. No membership version claim (decision 9: per-request lookup). `BearerTokenFilter_Test` |
 | 4 Causeway bridge | Partial | Appspace is cleared at the start of each request, not in `finally`; async hand-off not addressed |
 | 5 Appspace-aware Authorizor | Not built | No `Authorizor` class. Refusals come from `AppspaceAccessGate` |
 | 6 Close other paths | Partial | Basic is 401. Wicket is 404 without `ADMIN_UI`. Cookie behaviour not tested |
@@ -215,7 +215,7 @@ Use this list for each new Causeway multi-module app. Mark each item when run, w
 5. Pool reuse: A then B on one connection; the second sees only B (`/custom`, `/graphql`, `/restful` all run, 11 and 12
    Dec 2026).
 6. Token: wrong issuer, audience, expired, missing `appspace_id`, unknown subject each refused (see
-   `docs/SECURITY_TOKEN_INFRASTRUCTURE.md`).
+   `docs/SECURITY_TOKEN_INFRASTRUCTURE.md`). An unlisted path (for example `/home`) returns 404 and is audited.
 7. Membership: granted user passes; revoked user refused on the next request; audit row written each time.
 8. Causeway authorization: membership alone is not enough; Secman roles are required for actions.
 9. Basic auth refused (401). Wicket 404 without `ADMIN_UI`; 302 with it.
@@ -249,7 +249,8 @@ To apply this recipe to another Causeway multi-module application:
 
 ## 8. Known gaps
 
-- Phase 4B steps 3 to 6 and 8 are partial (see the 4B table). Step 2 is done for the pilot; `external_subject` is deferred.
+- Phase 4B steps 4 to 6 and 8 are partial (see the 4B table). Steps 2 and 3 are done for the pilot; `external_subject`
+  is deferred and the membership version claim is not used (decision 9).
 - Step 5 (appspace-aware Authorizor) is not built.
 - Token issuance (exchange endpoint) is not built; the pilot token stub was replaced by JWKS verification (`91d5047`).
 - `webapp/.env.example` does not list the `CAUSEWAY_AUTH_BEARER_*` variables (not changed; documented in
@@ -276,3 +277,6 @@ To apply this recipe to another Causeway multi-module application:
 - 12 Dec 2026: Phase 4B step 2 (identity mapping) done for the pilot. `BearerAuthenticator` opens the interaction for the
   stored Secman username. Test: `BearerAuthenticator_Test`. Decision: `username` is the stable column; `external_subject`
   is deferred until an external IdP is adopted.
+- 12 Dec 2026: Phase 4B step 3 (token filter) done for the pilot. Deny by default: `BearerTokenFilter` refuses unlisted
+  paths with 404 and audits them. Swagger UI is no longer public. Membership version not used (decision 9). Test:
+  `BearerTokenFilter_Test`.

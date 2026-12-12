@@ -228,6 +228,13 @@ An **appspace slug** is the URL-safe, unique name for an appspace (used as a sub
   exactly against the unique Secman column. `external_subject` is deferred to an external IdP (open item 2). Code change:
   `BearerAuthenticator` opens the interaction for the stored username. New test `BearerAuthenticator_Test` (6 pass).
   Status table and step 2 text updated. The running stack is not redeployed for this change.
+- 12 Dec 2026: Phase 4B step 3 (token filter) done for the pilot. The filter denies by default: paths outside the client
+  APIs and the public list return 404 and are audited (`path not mapped to a client API`). Swagger UI is no longer public.
+  The membership version claim is not built (decision 9, per-request lookup). Tests: `BearerTokenFilter_Test` (12 pass).
+  Live: the rebuilt app ran on host port 18080 with a temporary override in `/tmp`, because stale `docker-proxy`
+  processes (root-owned, from exited containers) hold ports 15432 and 8080. Startup applied Flyway
+  `V2026.12.12.10.00` to the live database (the 4C migration was not previously applied there). Restart Docker to clear
+  the stale proxies, then use the normal compose ports.
 
 ## Outcome of this phase
 
@@ -513,7 +520,7 @@ step is built; the gap is listed.
 |---|---|---|
 | 1 Spike | Done | 5 Dec and 6 Dec (clean volume) runs. A query as a mapped user with the appspace UUID set was run live on 11 Dec. |
 | 2 Identity mapping | Done for the pilot (12 Dec 2026) | The token `sub` is matched exactly (case-sensitive) to the unique `username` of one `causewayextsecman.applicationuser` row; locked and unknown users are refused; the interaction uses the stored username. Unit tests: `BearerAuthenticator_Test` (6 pass). No `external_subject` column: it is deferred until an external IdP is adopted (open item 2). |
-| 3 Token filter | Partial | `BearerTokenVerifier` checks the RS256 signature (JWKS), `iss`, `aud`, `exp`, `sub` and `appspace_id`. Client paths (`/restful`, `/graphql`, `/custom`, `/api`) need a valid token. Gap: no membership version; the membership is checked on every request instead. |
+| 3 Token filter | Done for the pilot (12 Dec 2026) | `BearerTokenVerifier` checks the RS256 signature (JWKS), `iss`, `aud`, `exp`, `sub` and `appspace_id`. Client paths (`/restful`, `/graphql`, `/custom`, `/api`) need a valid token. Deny by default: paths outside the client APIs and the public list are refused with 404 and audited. No membership version claim (decision 9: per-request lookup). `BearerTokenFilter_Test` (12 pass). |
 | 4 Causeway bridge | Partial | `BearerAuthenticator` is package-private and accepts only the filter's request type. The strategy reads only the filter's attribute. Gap: the appspace is cleared at the start of each request, not in `finally`; async hand-off is not addressed. |
 | 5 Appspace-aware Authorizor | Not built | There is no `Authorizor` class in the repo. Secman permissions apply globally. The appspace refusals in the matrix come from `AppspaceAccessGate`, not from an Authorizor. |
 | 6 Close the other paths | Partial | Basic auth is disabled (`f234c1e`, 7 Dec); 401 on the running app 12 Dec. GraphQL and REST run behind the filter. Wicket returns 404 without `ADMIN_UI` and 302 with it. Cookie behaviour is not tested. |

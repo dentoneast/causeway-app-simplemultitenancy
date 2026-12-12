@@ -83,13 +83,39 @@ class BearerTokenFilter_Test {
     }
 
     @Test
-    void pathsOutsideClientApisPassThroughWithoutAudit() throws Exception {
+    void publicPathsPassThroughWithoutAudit() throws Exception {
+        for (var path : List.of("/", "/index.html", "/css/page.css", "/images/logo.png", "/graphiql",
+                "/actuator/health", "/actuator/health/liveness")) {
+            var fixture = new Fixture();
+            fixture.run(request(path, null));
+            assertEquals(1, fixture.chainCalls, path);
+            assertTrue(fixture.audit.isEmpty(), path);
+        }
+    }
+
+    @Test
+    void unmappedPathIsDeniedAndAudited() throws Exception {
+        for (var path : List.of("/home", "/swagger-ui/index.thtml", "/error", "/restfulx/anything")) {
+            var fixture = new Fixture();
+
+            var response = fixture.run(request(path, null));
+
+            assertEquals(404, response.getStatus(), path);
+            assertEquals(0, fixture.chainCalls, path);
+            assertEquals(Outcome.REFUSED, fixture.audit.get(0).outcome(), path);
+            assertEquals("path not mapped to a client API", fixture.audit.get(0).reason(), path);
+        }
+    }
+
+    @Test
+    void unmappedPathWithUnavailableAuditIsRefusedWith503() throws Exception {
         var fixture = new Fixture();
+        fixture.failOnRecord = new DataAccessResourceFailureException("audit table unavailable");
 
-        fixture.run(request("/home", null));
+        var response = fixture.run(request("/home", null));
 
-        assertEquals(1, fixture.chainCalls);
-        assertTrue(fixture.audit.isEmpty());
+        assertEquals(503, response.getStatus());
+        assertEquals(0, fixture.chainCalls);
     }
 
     @Test
@@ -98,10 +124,18 @@ class BearerTokenFilter_Test {
                 "/custom/simpleObjects", "/api/v1/anything")) {
             assertTrue(BearerTokenFilter.requiresBearer(path), path);
         }
-        for (var path : List.of("/wicket/", "/restfulx", "/graphiql", "/actuator/health", "/")) {
+        for (var path : List.of("/wicket/", "/restfulx", "/graphiql", "/actuator/health", "/", "/swagger-ui/index.thtml")) {
             assertFalse(BearerTokenFilter.requiresBearer(path), path);
         }
     }
+
+    @Test
+    void swaggerUiIsNotPublic() {
+        assertFalse(BearerTokenFilter.isPublic("/swagger-ui/index.thtml"));
+        assertFalse(BearerTokenFilter.isPublic("/restful/objects/x"));
+        assertTrue(BearerTokenFilter.isPublic("/wicket/"));
+    }
+
 
     @Test
     void missingTokenIsRefusedAndAudited() throws Exception {

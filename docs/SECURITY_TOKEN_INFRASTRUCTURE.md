@@ -11,21 +11,25 @@ This document describes how clients authenticate, how the app verifies tokens an
 - Each request is checked on its own. Nothing is cached per session, so revocation takes effect on the next request.
 - Every decision (granted or refused) is written to `appspaces_control.access_audit`.
 - Requests without a valid token are refused (401). Requests from a valid user without access are refused (403).
+- Paths that are neither a client API nor public are refused (404) and audited. Only the paths listed in section 2 are reachable without a token.
 - The Wicket Admin UI is internal only. It returns 404 unless the `ADMIN_UI` profile is active.
 - The identity source (which IdP) is not decided yet. The JWKS URI, issuer and audience are the only settings that change when it is.
 
 ## 2. Request path
 
-Every request is handled by `BearerTokenFilter` (`@Order(HIGHEST_PRECEDENCE)`) before Causeway runs. The filter is deny-by-default for these paths:
+Every request is handled by `BearerTokenFilter` (`@Order(HIGHEST_PRECEDENCE)`) before Causeway runs. The filter denies by default. A path is either a client API (bearer required), a public path (no token), or refused:
 
-| Path prefix | Bearer required |
+| Path prefix | Treatment |
 |---|---|
-| `/restful` (Restful Objects API) | yes |
-| `/graphql` (GraphQL API) | yes |
-| `/custom/` (custom REST controllers) | yes |
-| `/api/` | yes |
-| `/wicket/` (Admin UI) | no filter, but hidden by `AdminUiGateFilter` unless `ADMIN_UI` is active |
-| `/graphiql`, actuator health, other paths | pass through |
+| `/restful` (Restful Objects API) | bearer required |
+| `/graphql` (GraphQL API) | bearer required |
+| `/custom/` (custom REST controllers) | bearer required |
+| `/api/` | bearer required |
+| `/`, `/index.html`, `/css/`, `/images/` (landing page and static assets) | public, no token |
+| `/graphiql` (GraphiQL IDE; its queries need a bearer on `/graphql`) | public, no token |
+| `/actuator/health` | public, no token |
+| `/wicket/` (Admin UI) | public to the filter, but hidden by `AdminUiGateFilter` (404) unless `ADMIN_UI` is active |
+| anything else, including `/swagger-ui/` | refused with 404, never reaches Causeway, and is audited (`path not mapped to a client API`) |
 
 Steps for a bearer-protected request:
 
@@ -182,7 +186,7 @@ Every granted and refused request is written to `appspaces_control.access_audit`
 - the appspace id,
 - the requested path,
 - the outcome (`GRANTED` or `REFUSED`),
-- the reason (`granted`, `no membership`, `appspace not active`, `user unknown or locked`, `appspace unknown`, `bearer token missing or invalid`),
+- the reason (`granted`, `no membership`, `appspace not active`, `user unknown or locked`, `appspace unknown`, `bearer token missing or invalid`, `path not mapped to a client API`),
 - the appspace status at the time, and
 - the client address.
 
@@ -248,7 +252,6 @@ Not verified: the `/custom/` endpoint under the same matrix, and cookie-based or
 
 - The identity source (IdP) is not chosen. Token issuance is not part of this app.
 - `external_subject` (IdP mapping) is not built. The pilot maps by `username` only.
-- `webapp/.env.example` does not list the `BEARER_*` variables.
 - Basic authentication is off, but the cookie and session behaviour of the Restful and GraphQL endpoints has not been tested.
 - The SQL Server equivalent (role split and TRUNCATE trigger) is not implemented.
 - Per-appspace schemas and dynamic datasource selection are not implemented.
