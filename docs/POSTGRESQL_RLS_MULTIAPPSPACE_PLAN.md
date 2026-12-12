@@ -791,6 +791,76 @@ is not in the repository. Bearer settings come from a compose override file in `
 in step 5 doing the appspace check. Basic auth disabled for client deployments. Local Secman passwords for a pilot,
 with an external IdP later (step 2 mapping makes that change local).
 
+#### Appspace for unattended work and the Admin UI (decided 12 Dec 2026: J1 and A2)
+
+**Decision (12 Dec 2026).** J1 for unattended work and A2 for the Admin UI are confirmed, built in that order.
+The job identity is the Secman role `appspace_jobrunner`, the same role name for every appspace. The job runs as
+one Secman user, `appspace_jobrunner`, which needs an `appspace_membership` row in each appspace it runs in. A run
+is refused without that row. `sven` is not used.
+
+**Obvious issue, accepted for the pilot.** One identity is a member of every appspace, so a compromise of that
+identity reaches all of them. Mitigations: each run checks membership for its own appspace before it binds; each
+trigger carries one appspace; runs are audited with the appspace id. Per-appspace users are the alternative if the
+blast radius is not acceptable.
+
+Current state. `SampleJob` (Quartz, every 60 seconds, memory job store) runs as `sven` with no appspace. The
+`AppspaceSessionListener` then falls back to `eclipselink.appspace.default-id`, and `AppspaceAuthorizor` decides unbound
+work by Secman alone. The Admin UI has no appspace selection. It uses Causeway's default sign-in page,
+`WicketSignInPage`, which `CausewayWicketApplication.getSignInPageClass()` returns.
+
+**Unattended jobs**
+
+Requirements: a job runs only in the appspace it is configured for; its identity is a Secman user with a membership
+there; a failed membership check stops the job and does not fall back to the default appspace; each run is audited.
+
+- **J1 (recommended for the pilot): one trigger per appspace.** The trigger's JobDataMap holds the appspace UUID and the
+  service username. A runner, `AppspaceJobRunner.runAs(username, appspaceId, work)`, checks membership with
+  `AppspaceAccessStore.lookup` and refuses when the user is not a member or the appspace is not ACTIVE. It then binds the
+  appspace, runs the work in an interaction as that user, and clears the binding in a `finally`. The per-action
+  `AppspaceAuthorizor` applies too, because the appspace is bound, so the job cannot do more than its membership allows.
+  Reuses the bind, store and authorizor. Cost: one trigger per appspace, which makes a trigger part of provisioning.
+- **J2: one job that enumerates the ACTIVE appspaces.** It runs the work in each one under the same bind and clear. Needs a
+  `SECURITY DEFINER` function to list ACTIVE appspaces, because the runtime role has no direct registry access. One
+  failing appspace must not stop the others. Suits many appspaces; more code than J1.
+- **J3: a scoped token from the exchange endpoint.** The job obtains a short-lived token and goes through the bearer
+  bridge like a client. This removes the special path. It depends on the exchange endpoint, which is not built. Preferred
+  once the exchange exists.
+- **J4: a database role per job or per appspace.** Not proposed. It multiplies roles and grants, and RLS already isolates
+  by the bound UUID.
+
+Cross-cutting: the memory job store means every app instance fires its own triggers. Run one instance, or use a clustered
+store, before more than one instance runs. Not decided here.
+
+Decided: each run is written to the access audit. GRANTED when a run starts, REFUSED on a membership failure.
+
+**Admin UI appspace selection**
+
+Requirements (section B.3 above): the selection is server-side, audited and checked on every request. A value sent by the
+client is never trusted without a membership check. Platform pages still work with no selection.
+
+- **A1: a dropdown on the sign-in page.** Subclass `WicketSignInPage` and add a dropdown of the operator's appspaces. One
+  step, but the list has to be shown before the password is checked, so it leaks appspace names unless the list is
+  shown only after the username is validated. Switching needs logout and login again. Not recommended.
+- **A2 (recommended): selection after sign-in, on a separate page.** The operator picks an appspace from the list of
+  their memberships. The choice is stored as a Wicket session attribute, after a membership check, and a SELECTED audit
+  row is written. Switching repeats the selection and is audited. The sign-in page stays unchanged, and switching needs no
+  new login. Needs a `SECURITY DEFINER` function that lists one user's memberships.
+- **A3: the same as A2, as a header dropdown** instead of a page. The validation is identical; only the control differs.
+
+Binding for Wicket: `AppspaceRequestContext` gets a third source, the Wicket session attribute, read through
+`RequestContextHolder`. The attribute is written only by the selection code. Each request checks membership again (one
+lookup), so a revoked membership ends the selection at the next request. `AppspaceSessionListener` needs no change.
+
+Platform scope: the registry and membership screens run with no selection, so they need only Secman and the platform role.
+Appspace-data actions run bound, so `AppspaceAuthorizor` applies to them. Without this split, an operator could not list
+appspaces they are not a member of.
+
+Open choices: whether the platform-role check goes in `AppspaceAuthorizor` or in a separate authorizor for the Admin UI;
+and when a selection ends (proposed: at logout and after the 15-minute idle timeout).
+
+Order (decided): J1, then A2. Both reuse the bind and clear code and the authorizor. A2 needs one new `SECURITY DEFINER`
+function for the membership list.
+
 #### Internal Admin UI (proposal)
 
 Purpose: platform staff inspect appspaces, manage memberships and perform provisioning actions. It is for internal

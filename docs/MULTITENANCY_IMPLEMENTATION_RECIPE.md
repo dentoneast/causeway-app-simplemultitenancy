@@ -281,6 +281,9 @@ To apply this recipe to another Causeway multi-module application:
 - 12 Dec 2026: Phase 4B step 3 (token filter) done for the pilot. Deny by default: `BearerTokenFilter` refuses unlisted
   paths with 404 and audits them. Swagger UI is no longer public. Membership version not used (decision 9). Test:
   `BearerTokenFilter_Test`.
+- 12 Dec 2026: Unattended work and the Admin UI (plan, "Appspace for unattended work"): J1 (one trigger per appspace)
+  and A2 (selection after sign-in) confirmed. The job runs as the Secman role `appspace_jobrunner` with a membership
+  in each appspace it runs in. Accepted issue: one identity spans all appspaces. Built in order: J1, then A2.
 - 12 Dec 2026: Phase 4B step 4 (Causeway bridge) done for the pilot. The filter binds the verified appspace when it
   publishes the identity and clears it in a `finally` around the chain. Causeway's interaction filter owns the
   interaction lifetime. `BearerAuthenticator` is package-private. Test: `BearerTokenFilter_Test` (15), and the

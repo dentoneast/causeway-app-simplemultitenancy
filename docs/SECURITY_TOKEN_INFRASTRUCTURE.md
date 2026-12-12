@@ -124,6 +124,14 @@ Not covered by this check:
 
 A failed membership read propagates, so the member is not granted.
 
+### Unattended jobs (decided 12 Dec 2026)
+
+A scheduled job runs in one appspace per trigger. Its identity is the Secman role `appspace_jobrunner`, held by the
+Secman user `appspace_jobrunner`, which needs a membership row in each appspace it runs in. The job checks membership
+before it binds the appspace, and is refused without it. Each run is audited (GRANTED on start, REFUSED on a
+membership failure). The job never uses `sven` and never falls back to the default appspace. Accepted issue: one
+identity spans all appspaces; the per-run membership check limits each run to its own appspace.
+
 ## 5. Row-level security (data level)
 
 The appspace binding also controls which rows the database returns.
