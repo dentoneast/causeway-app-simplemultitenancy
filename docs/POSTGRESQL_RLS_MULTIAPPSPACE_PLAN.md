@@ -106,6 +106,10 @@ An **appspace slug** is the URL-safe, unique name for an appspace (used as a sub
   REST and GraphQL, including the A-then-B isolation check, revoke and re-grant, and the audit table. One deviation: `/wicket/`
   returned 404 with a bearer, not 302. It is recorded there and the spike expectations were not edited. The live run also
   needed Secman roles for the test user (test data, not a code change).
+- 12 Dec 2026: `/wicket/` deviation explained. Not a regression. `AdminUiGateFilter` (commit `34420b4`, decision 8 Dec 2026,
+  Admin UI placement A1) returns 404 for `/wicket/**` unless the `ADMIN_UI` profile is active. With `ADMIN_UI` added
+  (`SPRING_PROFILES_ACTIVE=POSTGRESQL,ADMIN_UI`), `/wicket/` with a bearer returns 302 to `/wicket/signin`, as the spike
+  expected. The default client config returns 404. No code or spike expectation changed.
 - Rename verification (5 Dec 2026, port 8080): all status-code checks matched the spike (bearer 200, no header 401, wrong
   bearer 401, `/wicket/` 302, Basic 200 and 401). Not a full pass yet: the spoofed-header check needs a bearer token, and
   the body content and startup log were not checked. See the result under Phase 4B step 8.
@@ -652,8 +656,12 @@ is not in the repository. Bearer settings come from a compose override file in `
   | Re-grant alice to beta as `APPSPACE_ADMIN`, then REST and GraphQL | 200 | 200 / 200 |
   | `/restful/user` with alice's bearer | 200, roles listed | 200, roles `causeway-ext-secman-user`, `simple-superuser` |
 
-- Deviation (not edited): `/wicket/` with a bearer returned 404, not the 302 in the spike. The 5 Dec rename run on a clean
-  volume returned 302 to `/wicket/signin`. Not investigated in this run.
+- Deviation (explained 12 Dec 2026, spike expectation not edited): `/wicket/` with a bearer returned 404, not the 302 in
+  the spike. Cause: `AdminUiGateFilter` hides `/wicket/**` unless the `ADMIN_UI` profile is active, which is the intended
+  client-deployment behaviour (decision 8 Dec 2026). Re-test with `SPRING_PROFILES_ACTIVE=POSTGRESQL,ADMIN_UI` (override
+  in `/tmp`, default config restored afterwards): `/wicket/` with the bearer returns 302 to `/wicket/signin`, and with no
+  auth also 302 to `/wicket/signin`. Default config: `/wicket/` 404, `/restful/user` bearer 401, no auth 401.
+  The 5 Dec spike run was on a build without the gate, so its 302 is the ADMIN_UI-profile result.
 - Audit: `appspaces_control.access_audit` has GRANTED and REFUSED rows for each path, with reasons `granted`, `no
   membership`, `appspace not active`, `user unknown or locked`, and `bearer token missing or invalid`.
 - Debug logging was enabled for one restart to find the GraphQL cause, then removed. The override was restored to its
