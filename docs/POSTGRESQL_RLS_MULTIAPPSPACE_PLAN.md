@@ -110,6 +110,17 @@ An **appspace slug** is the URL-safe, unique name for an appspace (used as a sub
   Admin UI placement A1) returns 404 for `/wicket/**` unless the `ADMIN_UI` profile is active. With `ADMIN_UI` added
   (`SPRING_PROFILES_ACTIVE=POSTGRESQL,ADMIN_UI`), `/wicket/` with a bearer returns 302 to `/wicket/signin`, as the spike
   expected. The default client config returns 404. No code or spike expectation changed.
+  - Runtime action to enable the Admin UI: set `SPRING_PROFILES_ACTIVE=POSTGRESQL,ADMIN_UI` on the `app` service in
+    the compose environment (or in `webapp/.env`), then recreate the container (`docker compose up -d app`). This is
+    read by Spring when the app starts. The profile is not compiled into the jar.
+  - Build file unchanged: `webapp/pom.xml` line 280 stays `<value>POSTGRESQL</value>`. That value is the activation
+    for the Maven profile `jdbc-postgresql`, which adds the PostgreSQL JDBC driver and `flyway-database-postgresql`.
+    Changing it to `POSTGRESQL,ADMIN_UI` would not match a plain `-Dspring.profiles.active=POSTGRESQL` build and would
+    drop the driver. The Admin UI is therefore a deployment setting, not a build setting.
+  - Revert: remove `ADMIN_UI` from `SPRING_PROFILES_ACTIVE` and recreate `app`. The default client config then
+    returns 404 for `/wicket/`. The effect on `/restful` and `/graphql` was not re-tested after the revert.
+  - Scope: the Admin UI is for internal operators only. Enabling it on a client-facing deployment is outside the
+    Phase 4B decisions (Wicket disabled for client deployments).
 - Rename verification (5 Dec 2026, port 8080): all status-code checks matched the spike (bearer 200, no header 401, wrong
   bearer 401, `/wicket/` 302, Basic 200 and 401). Not a full pass yet: the spoofed-header check needs a bearer token, and
   the body content and startup log were not checked. See the result under Phase 4B step 8.
