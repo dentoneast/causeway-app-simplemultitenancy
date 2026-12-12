@@ -37,7 +37,7 @@ Not in scope for this recipe: SQL Server TRUNCATE triggers and role split (defer
 | Shared schema with `appspace_id` and RLS is the default storage model | Plan, "Tenancy storage model" (analysis `9e0a498`) | Done (Phase 3, `2a27781`) |
 | Per-appspace schema and per-appspace database are options, not built | Plan, "Tenancy storage model" | Not built |
 | Registry of appspaces is in `appspaces_control`, not in the application schema | `49e7a55` (6 Dec 2026) | Done |
-| Runtime resolves an appspace only through `appspaces_control.func_resolve_appspace(slug)` | Plan, Phase 2 and Phase 7 | Done |
+| Runtime resolves an appspace only through `appspaces_control.func_resolve_appspace(slug)` and checks access only through `appspaces_control.func_check_access(username, appspace_id)` | Plan, Phase 2, Phase 4C and Phase 7 | Done |
 | Appspace is taken from a scoped access token (path option kept for multi-appspace views, header option rejected) | Plan, Phase 4 (decision record, no code) | Decided; token issuance (exchange endpoint) not built |
 | Causeway authority is not changed. Membership is checked by the bridge; Secman permissions still apply globally | Plan, Phase 4B | Partial (Authorizor not built, step 5) |
 | Admin UI (Wicket) is disabled for client deployments and enabled only with the `ADMIN_UI` Spring profile | `34420b4`, `0ea20fe`, `33ba497` | Done |
@@ -69,7 +69,7 @@ Each phase lists the files, the verification, and the commit where it was done. 
   `V2026.12.06.10.05__move_appspace_registry_to_appspaces_control.sql`; `webapp/db/postgres/appspace-provision.sql`.
 - Registry columns: `appspace_id` (UUID), display name, URL-safe unique `slug` (a `CHECK` rejects uppercase, spaces and
   a leading hyphen), status (`ACTIVE`, `SUSPENDED`, `ARCHIVED`), and `storage_kind`.
-- The registry lives in `appspaces_control`. The runtime role may only `EXECUTE` `func_resolve_appspace`.
+- The registry lives in `appspaces_control`. The runtime role may only `EXECUTE` `func_check_access` and `func_resolve_appspace`.
 - Reserved slugs are rejected by the application, not the database.
 - Commits: `c848d0b` (registry migration and provisioning), `49e7a55` (move to `appspaces_control`).
 - Verification (plan Phase 7): duplicate slug and id rejected; `func_resolve_appspace` returns one row for a known

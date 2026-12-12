@@ -24,7 +24,7 @@ The scripts are idempotent and take passwords from the environment, so none are 
 
 The registry (`appspaces_control.appspace_registry`) lives in its own schema, `appspaces_control`, separate from the tenant tables in `simple`. It is created by Flyway migrations (`V2026.12.05.10.00` created it in `simple`, and `V2026.12.06.10.05` moves it), which also seeds the `default` appspace (`00000000-0000-0000-0000-000000000001`). An appspace here is the same idea as a tenant.
 
-- The runtime role cannot read the registry table. It has `USAGE` on `appspaces_control` and resolves a slug with `appspaces_control.func_resolve_appspace(slug)`, which returns the appspace UUID and status.
+- The runtime role cannot read the registry table. It has `USAGE` on `appspaces_control`. The application checks access with `appspaces_control.func_check_access(username, appspace_id)`, which returns membership, status, `valid_until` and `grace_days`. `appspaces_control.func_resolve_appspace(slug)` resolves a slug to the appspace UUID, status, plan and expiry, and is used by verification.
 - `03-grants.sql` revokes the default table grants on the registry, so the runtime role has no access to it. Re-run `grants` after each migration.
 - Provision an appspace as the migrator (the slug is checked against reserved names):
 
