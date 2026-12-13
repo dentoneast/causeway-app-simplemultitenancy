@@ -141,9 +141,11 @@ membership failure). The job never uses `sven` and never falls back to the defau
 identity spans all appspaces; the per-run membership check limits each run to its own appspace.
 
 Provisioning (decided 12 Dec 2026): migration `V2026.12.12.11.05__add_appspace_jobrunner_secman_user.sql` creates the
-Secman user `appspace_jobrunner` (UNLOCKED, no password, so no interactive sign-in), the role `appspace_jobrunner` (no
-permissions), and an `APPSPACE_MEMBER` membership in `default`. This is the one exception to manual provisioning. The
-migration is idempotent. For any other appspace, add an `appspace_membership` row by hand before listing its id in
+Secman user `appspace_jobrunner` (UNLOCKED, no password, so no interactive sign-in), the role `appspace_jobrunner`, and an
+`APPSPACE_MEMBER` membership in `default`. This is the one exception to manual provisioning. The migration is
+idempotent. Migration `V2026.12.12.11.10__grant_appspace_jobrunner_list_simple_objects.sql` grants the role one
+permission: `MEMBER VIEWING ALLOW` on `domainapp.modules.simple.dom.so.SimpleObjects#listAll`, the only call `SampleJob`
+makes. Any further grant for a new job needs its own migration. For any other appspace, add an `appspace_membership` row by hand before listing its id in
 `causeway.jobs.appspace-ids`. The property is empty by default, so no job is scheduled until it is set. Job-specific
 permissions are not granted by the migration and must be added explicitly.
 
@@ -317,5 +319,5 @@ Not verified: the `/custom/` endpoint under the same matrix, and cookie-based or
 - Admin UI appspace selection (A2) is not exercised in a browser. Its migration was checked on scratch Postgres only. The
   selection is a page, not a header control (A3 not built). The sign-in page is still Causeway's default.
 - Unattended jobs (J1) are not run live against a database. The `appspace_jobrunner` provisioning migration
-  (`V2026.12.12.11.05`) is verified on a copy of the dev schema only (user, role and membership created; a second run
-  changes nothing). The role has no permissions, so a live run needs permissions added before its work can succeed.
+  (`V2026.12.12.11.05`) and its grant (`V2026.12.12.11.10`) are verified on a copy of the dev schema only (user, role,
+  membership and grant created; a second run changes nothing). A live J1 run has not been done.
