@@ -318,6 +318,8 @@ Not verified: the `/custom/` endpoint under the same matrix, and cookie-based or
 - The JWKS cache lifetime and clock-skew tolerance are library defaults and have not been measured in this project.
 - Admin UI appspace selection (A2) is not exercised in a browser. Its migration was checked on scratch Postgres only. The
   selection is a page, not a header control (A3 not built). The sign-in page is still Causeway's default.
-- Unattended jobs (J1) are not run live against a database. The `appspace_jobrunner` provisioning migration
-  (`V2026.12.12.11.05`) and its grant (`V2026.12.12.11.10`) are verified on a copy of the dev schema only (user, role,
-  membership and grant created; a second run changes nothing). A live J1 run has not been done.
+- Unattended jobs (J1) were run live once against a throwaway Postgres 17 database (12-13 Dec 2026), not the dev
+  database. The `appspace_jobrunner` provisioning migrations (`V2026.12.12.11.05`, `V2026.12.12.11.10`) were applied
+  first. With the default appspace listed, the job wrote two GRANTED rows (`job:sample`, ACTIVE). With an ACTIVE
+  appspace that has no membership, it wrote a REFUSED row (`no membership`) and the job failed. Both runs used the
+  built jar with the PostgreSQL profile on a non-standard port.

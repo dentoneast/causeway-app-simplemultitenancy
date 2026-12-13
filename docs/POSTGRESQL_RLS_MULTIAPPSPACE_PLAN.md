@@ -808,7 +808,10 @@ identity reaches all of them. Mitigations: each run checks membership for its ow
 trigger carries one appspace; runs are audited with the appspace id. Per-appspace users are the alternative if the
 blast radius is not acceptable.
 
-**J1 result (12 Dec 2026, pilot). Built, not run live.**
+**J1 result (12 Dec 2026, pilot). Built, and run live once against a throwaway Postgres 17 database (13 Dec 2026).**
+- Live run: default appspace listed in `causeway.jobs.appspace-ids` gave two GRANTED rows (`job:sample`, ACTIVE) on the
+  20 s and 80 s ticks. The job logged "0 objects" because the appspace is empty. An ACTIVE appspace without membership
+  gave a REFUSED row (`no membership`), and the job failed with a `JobExecutionException`. The dev database was not used.
 - `AppspaceJobRunner.runIn(appspaceId, jobName, work)` checks that the job user is unlocked, that the appspace exists,
   that the job user has a membership, and that the appspace is ACTIVE. Each refusal writes a REFUSED audit row and throws,
   so the work does not run. A GRANTED row is written when a run starts. The appspace is bound only for the work, and the
