@@ -140,9 +140,12 @@ before it binds the appspace, and is refused without it. Each run is audited (GR
 membership failure). The job never uses `sven` and never falls back to the default appspace. Accepted issue: one
 identity spans all appspaces; the per-run membership check limits each run to its own appspace.
 
-Provisioning before a job runs: create the Secman user `appspace_jobrunner` with the role `appspace_jobrunner`, add an
-`appspace_membership` row for each appspace in `causeway.jobs.appspace-ids`, then set that property. The property is
-empty by default, so no job is scheduled until it is set.
+Provisioning (decided 12 Dec 2026): migration `V2026.12.12.11.05__add_appspace_jobrunner_secman_user.sql` creates the
+Secman user `appspace_jobrunner` (UNLOCKED, no password, so no interactive sign-in), the role `appspace_jobrunner` (no
+permissions), and an `APPSPACE_MEMBER` membership in `default`. This is the one exception to manual provisioning. The
+migration is idempotent. For any other appspace, add an `appspace_membership` row by hand before listing its id in
+`causeway.jobs.appspace-ids`. The property is empty by default, so no job is scheduled until it is set. Job-specific
+permissions are not granted by the migration and must be added explicitly.
 
 ## 5. Row-level security (data level)
 
@@ -313,4 +316,6 @@ Not verified: the `/custom/` endpoint under the same matrix, and cookie-based or
 - The JWKS cache lifetime and clock-skew tolerance are library defaults and have not been measured in this project.
 - Admin UI appspace selection (A2) is not exercised in a browser. Its migration was checked on scratch Postgres only. The
   selection is a page, not a header control (A3 not built). The sign-in page is still Causeway's default.
-- Unattended jobs (J1) are not run live against a database. The `appspace_jobrunner` role migration is not verified.
+- Unattended jobs (J1) are not run live against a database. The `appspace_jobrunner` provisioning migration
+  (`V2026.12.12.11.05`) is verified on a copy of the dev schema only (user, role and membership created; a second run
+  changes nothing). The role has no permissions, so a live run needs permissions added before its work can succeed.

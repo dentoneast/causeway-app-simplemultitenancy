@@ -287,6 +287,10 @@ To apply this recipe to another Causeway multi-module application:
 - 12 Dec 2026: J1 built for the pilot. `AppspaceJobRunner` refuses a run without membership in an ACTIVE appspace and
   audits each run. `SampleJob` runs per appspace from `causeway.jobs.appspace-ids` (empty by default: no job runs).
   Tests: 94 pass.
+- 12 Dec 2026: `appspace_jobrunner` provisioned by migration `V2026.12.12.11.05` (the one exception to manual
+  provisioning): Secman user (UNLOCKED, no password), role with no permissions, `APPSPACE_MEMBER` in `default` only.
+  Other appspaces need a manual membership row. Verified on a copy of the dev schema; the second run changes nothing.
+  PostgreSQL only: SQL Server has no membership tables.
 - 12 Dec 2026: A2 (Admin UI appspace selection after sign-in) built for the pilot. `AdminAppspaceSelectPage` at
   `/wicket/admin/appspace` lists the operator's memberships through `appspaces_control.func_list_memberships` (SECURITY
   DEFINER, runtime role EXECUTE only). The server re-checks each choice. `AdminAppspaceFilter` re-checks the stored

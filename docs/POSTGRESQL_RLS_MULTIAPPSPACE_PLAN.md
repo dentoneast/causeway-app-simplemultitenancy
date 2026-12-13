@@ -816,8 +816,10 @@ blast radius is not acceptable.
 - `SampleJob` needs an appspace in its job data and runs as `appspace_jobrunner`. It has no default appspace.
 - `QuartzModule` schedules one job and one trigger per UUID in `causeway.jobs.appspace-ids`. The property is empty by
   default, so nothing is scheduled. An invalid UUID stops startup.
-- Provisioning before the property is set: create the Secman user `appspace_jobrunner` with the role
-  `appspace_jobrunner`, add an `appspace_membership` row for each listed appspace, then set the property. Without the
+- Provisioning (decided 12 Dec 2026): migration `V2026.12.12.11.05__add_appspace_jobrunner_secman_user.sql` creates the
+  Secman user `appspace_jobrunner` (UNLOCKED, no password), the role `appspace_jobrunner` (no permissions) and an
+  `APPSPACE_MEMBER` membership in `default`. This is the one exception to manual provisioning. Other appspaces need an
+  `appspace_membership` row added by hand before their id is listed in `causeway.jobs.appspace-ids`. Without the
   membership every run is refused and audited.
 - Behaviour change: `SampleJob` no longer runs by default. It runs only after the property is set.
 - Tests: `AppspaceJobRunner_Test` (8), `SampleJob_Test` (3), `QuartzModule_Test` (3). Webapp suite 94 pass.
