@@ -826,6 +826,10 @@ blast radius is not acceptable.
   `appspace_membership` row added by hand before their id is listed in `causeway.jobs.appspace-ids`. Without the
   membership every run is refused and audited.
 - Behaviour change: `SampleJob` no longer runs by default. It runs only after the property is set.
+- Migration result (13 Dec 2026): the dev database `simplemultitenancy` was migrated at app startup. Flyway applied
+  `V2026.12.12.11.00`, `11.05` and `11.10`; history ends at `2026.12.12.11.10`, all rows successful. Checked in the dev
+  database: `appspace_jobrunner` exists (UNLOCKED, no password) with `APPSPACE_MEMBER` in `default` only. A backup was
+  taken before the migration. The dev app returned HTTP 200 afterwards.
 - Tests: `AppspaceJobRunner_Test` (8), `SampleJob_Test` (3), `QuartzModule_Test` (3). Webapp suite 94 pass.
   `ValidateDomainModel_IntegTest` and `Smoke_IntegTest` boot with the new wiring.
 - The scheduler uses the memory job store, so one app instance only.
