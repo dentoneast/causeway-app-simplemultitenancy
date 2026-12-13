@@ -246,7 +246,10 @@ An **appspace slug** is the URL-safe, unique name for an appspace (used as a sub
   refusing unbound work would stop the job. Appspace roles are not built. Tests: `AppspaceAuthorizor_Test` (11 pass),
   webapp suite 80 pass, `ValidateDomainModel_IntegTest` and `Smoke_IntegTest` boot with the new beans. Not run live.
 - 12 Dec 2026: J1 (unattended work per appspace) built for the pilot: `AppspaceJobRunner`, `SampleJob` per appspace,
-  `causeway.jobs.appspace-ids`. Job identity `appspace_jobrunner`. Tests: 94 pass. Not run live. A2 next.
+  `causeway.jobs.appspace-ids`. Job identity `appspace_jobrunner`. Tests: 94 pass. Not run live.
+- 12 Dec 2026: A2 (Admin UI appspace selection after sign-in) built. Webapp suite 101 pass. Migration verified in a
+  rolled-back transaction on scratch Postgres. Not committed; not run live in a browser. See the A2 result in the
+  "Admin UI appspace selection" section.
 
 ## Outcome of this phase
 
@@ -819,11 +822,34 @@ blast radius is not acceptable.
 - Behaviour change: `SampleJob` no longer runs by default. It runs only after the property is set.
 - Tests: `AppspaceJobRunner_Test` (8), `SampleJob_Test` (3), `QuartzModule_Test` (3). Webapp suite 94 pass.
   `ValidateDomainModel_IntegTest` and `Smoke_IntegTest` boot with the new wiring.
-- Not built: A2 (Admin UI selection). The scheduler uses the memory job store, so one app instance only.
+- The scheduler uses the memory job store, so one app instance only.
 
-Current state. `SampleJob` (Quartz, every 60 seconds, memory job store) runs as `sven` with no appspace. The
-`AppspaceSessionListener` then falls back to `eclipselink.appspace.default-id`, and `AppspaceAuthorizor` decides unbound
-work by Secman alone. The Admin UI has no appspace selection. It uses Causeway's default sign-in page,
+**A2 result (12 Dec 2026, pilot). Built, not committed; not run live in a browser.**
+- `AdminAppspaceSelectPage` at `/wicket/admin/appspace` lists the operator's own memberships
+  (`AppspaceAccessStore.memberships`, backed by `appspaces_control.func_list_memberships`). Choosing one calls
+  `AdminAppspaceSelection.select`, which re-checks the user, the membership and ACTIVE status on the server. The
+  client's value is never trusted. The choice is stored as the Wicket session attribute
+  `domainapp.admin.selectedAppspace` (`AdminAppspaceSelection.Selected`). "Clear" removes it.
+- `AdminAppspaceSelectionInitializer` (a `WicketApplicationInitializer`) mounts the page and passes the store and user
+  service to it through application metadata, so the page holds no Spring references.
+- `AdminAppspaceFilter` re-checks a stored selection on every request, before Wicket runs. A selection that no longer
+  passes is removed and audited as REFUSED ("selection ended: ..."). The page's own selection is audited as GRANTED
+  (path `admin:select`) or REFUSED, with the reason.
+- `AppspaceRequestContext.verifiedAppspace()` has a third source: the session selection. It is read after the thread
+  binding and the bearer request attribute, so a bearer-verified request is not affected.
+- Migration `V2026.12.12.11.00__add_func_list_memberships.sql`: `SECURITY DEFINER`, `STABLE`, `search_path` fixed,
+  EXECUTE for `appuser_runtime` only. The runtime role has no direct access to the membership table.
+- Verified: `AdminAppspaceSelection_Test` (7 pass); webapp suite 101 pass; `Smoke_IntegTest` and
+  `ValidateDomainModel_IntegTest` boot with the new beans. The migration was applied to the scratch Postgres
+  (`scratch4c`, which already had the earlier migrations) inside one transaction with seed rows, then rolled back. The owner sees the seeded membership; `appuser_runtime` gets one
+  row for the member and none for another user; a direct read of the membership table is denied; PUBLIC has no EXECUTE.
+- Decided within A2: the selection ends when the membership fails or when the Wicket session ends (logout or the
+  session timeout). No separate idle timer is added. Not built: a header dropdown (A3). The page is not reached by the
+  integration tests, so it has not been exercised in a browser.
+
+Current state. `SampleJob` runs only when `causeway.jobs.appspace-ids` is set (J1), and then as `appspace_jobrunner` in
+each listed appspace. Admin UI work runs bound only after the operator selects an appspace on `/wicket/admin/appspace`
+(A2). Unbound work (no selection) is decided by Secman alone, as before. The sign-in page is still Causeway's default
 `WicketSignInPage`, which `CausewayWicketApplication.getSignInPageClass()` returns.
 
 **Unattended jobs**

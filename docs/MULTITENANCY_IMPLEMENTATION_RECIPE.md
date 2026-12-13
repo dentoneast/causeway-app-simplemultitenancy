@@ -286,7 +286,13 @@ To apply this recipe to another Causeway multi-module application:
   in each appspace it runs in. Accepted issue: one identity spans all appspaces. Built in order: J1, then A2.
 - 12 Dec 2026: J1 built for the pilot. `AppspaceJobRunner` refuses a run without membership in an ACTIVE appspace and
   audits each run. `SampleJob` runs per appspace from `causeway.jobs.appspace-ids` (empty by default: no job runs).
-  Tests: 94 pass. A2 not started.
+  Tests: 94 pass.
+- 12 Dec 2026: A2 (Admin UI appspace selection after sign-in) built for the pilot. `AdminAppspaceSelectPage` at
+  `/wicket/admin/appspace` lists the operator's memberships through `appspaces_control.func_list_memberships` (SECURITY
+  DEFINER, runtime role EXECUTE only). The server re-checks each choice. `AdminAppspaceFilter` re-checks the stored
+  selection on every request. The session selection is the third source of `AppspaceRequestContext.verifiedAppspace()`.
+  Tests: webapp suite 101 pass; `Smoke_IntegTest` and `ValidateDomainModel_IntegTest` boot. Migration verified in a
+  rolled-back transaction on scratch Postgres. Not committed; not run live in a browser.
 - 12 Dec 2026: Phase 4B step 4 (Causeway bridge) done for the pilot. The filter binds the verified appspace when it
   publishes the identity and clears it in a `finally` around the chain. Causeway's interaction filter owns the
   interaction lifetime. `BearerAuthenticator` is package-private. Test: `BearerTokenFilter_Test` (15), and the

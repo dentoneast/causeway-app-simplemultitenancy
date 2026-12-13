@@ -84,6 +84,14 @@ A refusal from the gate returns `403` with the body `access denied`. The specifi
 
 If the access check cannot reach the database, the request is refused with `503`. The app fails closed.
 
+Admin UI selection (A2, 12 Dec 2026): the Admin UI has no bearer token. An operator picks an appspace on
+`/wicket/admin/appspace`, and the choice is stored in the Wicket session (`domainapp.admin.selectedAppspace`). The
+server runs checks 1 to 4 again for the chosen appspace on every Admin UI request, through `AdminAppspaceFilter`. If a
+check fails, the selection is removed and the request is audited as REFUSED. The membership list shown on the page comes
+from `appspaces_control.func_list_memberships`, a SECURITY DEFINER function that `appuser_runtime` can execute. The
+runtime role has no direct read on `appspace_membership`. A selected appspace is the third source of the verified
+appspace (after the thread binding and the bearer request attribute).
+
 ### Secman roles (action level)
 
 Membership grants access to the appspace. It does not grant permission to run every action. Causeway's authorization also applies to each domain action, through Secman roles.
@@ -286,6 +294,10 @@ Not verified: the `/custom/` endpoint under the same matrix, and cookie-based or
 - To enable it, set `SPRING_PROFILES_ACTIVE=POSTGRESQL,ADMIN_UI` on the `app` service and recreate it. The Maven profile in `webapp/pom.xml` is not changed for this.
 - With `ADMIN_UI` active, `/wicket/` returns `302` to `/wicket/signin`, as recorded in the spike.
 - The Admin UI does not accept bearer tokens. It uses its own login.
+- Appspace selection (A2): after sign-in, an operator chooses one of their own appspaces at `/wicket/admin/appspace`.
+  Until a choice is made, Admin UI work is unbound and Secman alone decides. Choosing a different appspace, or clicking
+  "Clear", changes the session. The selection ends with the Wicket session (logout or timeout), or sooner when a check
+  fails (section 4).
 
 ## 11. Known gaps
 
@@ -299,3 +311,6 @@ Not verified: the `/custom/` endpoint under the same matrix, and cookie-based or
 - Per-appspace schemas and dynamic datasource selection are not implemented.
 - The EclipseLink shared-cache test and the Jib image push are deferred.
 - The JWKS cache lifetime and clock-skew tolerance are library defaults and have not been measured in this project.
+- Admin UI appspace selection (A2) is not exercised in a browser. Its migration was checked on scratch Postgres only. The
+  selection is a page, not a header control (A3 not built). The sign-in page is still Causeway's default.
+- Unattended jobs (J1) are not run live against a database. The `appspace_jobrunner` role migration is not verified.

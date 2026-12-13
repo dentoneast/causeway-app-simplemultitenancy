@@ -1,6 +1,7 @@
 package domainapp.webapp.custom.auth;
 
 import java.time.OffsetDateTime;
+import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
 
@@ -52,6 +53,17 @@ class JdbcAppspaceAccessStore implements AppspaceAccessStore {
                 firstRow,
                 username,
                 appspaceId);
+    }
+
+    @Override
+    public List<AppspaceChoice> memberships(final String username) {
+        return jdbc.query(
+                "SELECT appspace_id, slug, status FROM appspaces_control.func_list_memberships(?)",
+                (rs, rowNum) -> new AppspaceChoice(
+                        rs.getObject("appspace_id", UUID.class),
+                        rs.getString("slug"),
+                        rs.getString("status")),
+                username);
     }
 
     @Override

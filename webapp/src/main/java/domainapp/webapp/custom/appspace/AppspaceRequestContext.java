@@ -6,6 +6,8 @@ import java.util.UUID;
 import org.springframework.web.context.request.RequestAttributes;
 import org.springframework.web.context.request.RequestContextHolder;
 
+import domainapp.webapp.custom.auth.AdminAppspaceSelection;
+import domainapp.webapp.custom.auth.AdminAppspaceSelection.Selected;
 import domainapp.webapp.custom.auth.BearerTokenFilter;
 
 /**
@@ -49,6 +51,15 @@ public final class AppspaceRequestContext {
             return Optional.empty();
         }
         var value = attributes.getAttribute(BearerTokenFilter.VERIFIED_APPSPACE_ATTR, RequestAttributes.SCOPE_REQUEST);
-        return value instanceof UUID uuid ? Optional.of(uuid) : Optional.empty();
+        if (value instanceof UUID uuid) {
+            return Optional.of(uuid);
+        }
+        // Admin UI (plan 4B, A2): the selection is in the Wicket session and is re-checked by AdminAppspaceFilter.
+        var selected = attributes.getAttribute(
+                AdminAppspaceSelection.SESSION_ATTRIBUTE,
+                RequestAttributes.SCOPE_SESSION);
+        return selected instanceof Selected s
+                ? Optional.of(s.appspaceId())
+                : Optional.empty();
     }
 }

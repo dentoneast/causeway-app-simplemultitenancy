@@ -1,6 +1,7 @@
 package domainapp.webapp.custom.auth;
 
 import java.time.Instant;
+import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
 
@@ -46,4 +47,15 @@ interface AppspaceAccessStore {
 
     /** Appends one audit row. A failure must propagate, so that the request is refused. */
     void record(AuditEntry entry);
+
+    /** One appspace the user is a member of, for the Admin UI selection list. */
+    record AppspaceChoice(UUID appspaceId, String slug, String status) {}
+
+    /**
+     * The appspaces the user is a member of. The default returns none, so a store that does not override it offers no
+     * choice (fail closed). The PostgreSQL store calls {@code appspaces_control.func_list_memberships}.
+     */
+    default List<AppspaceChoice> memberships(String username) {
+        return List.of();
+    }
 }

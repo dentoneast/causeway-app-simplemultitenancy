@@ -1,0 +1,17 @@
+<!DOCTYPE html>
+<html xmlns:wicket="http://wicket.apache.org">
+<head>
+    <meta charset="utf-8">
+    <title>Select appspace</title>
+</head>
+<body>
+<h1>Select appspace</h1>
+<p>Current appspace: <span wicket:id="current"></span></p>
+<form wicket:id="form">
+    <label>Appspace <select wicket:id="appspace"></select></label>
+    <button type="submit" wicket:id="select">Select</button>
+    <button type="submit" wicket:id="clear">Clear selection</button>
+</form>
+<p wicket:id="message"></p>
+</body>
+</html>
