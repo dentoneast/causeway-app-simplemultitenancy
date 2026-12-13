@@ -303,6 +303,9 @@ Not verified: the `/custom/` endpoint under the same matrix, and cookie-based or
   Until a choice is made, Admin UI work is unbound and Secman alone decides. Choosing a different appspace, or clicking
   "Clear", changes the session. The selection ends with the Wicket session (logout or timeout), or sooner when a check
   fails (section 4).
+- Live check (13 Dec 2026, throwaway database, HTTP only): with no membership the dropdown offered no appspace. After a
+  membership was added, a selection was GRANTED and audited. After the membership was removed, the next request ended the
+  selection and audited it as REFUSED ("selection ended: no membership"). No browser was used.
 
 ## 11. Known gaps
 
@@ -316,8 +319,8 @@ Not verified: the `/custom/` endpoint under the same matrix, and cookie-based or
 - Per-appspace schemas and dynamic datasource selection are not implemented.
 - The EclipseLink shared-cache test and the Jib image push are deferred.
 - The JWKS cache lifetime and clock-skew tolerance are library defaults and have not been measured in this project.
-- Admin UI appspace selection (A2) is not exercised in a browser. Its migration was checked on scratch Postgres only. The
-  selection is a page, not a header control (A3 not built). The sign-in page is still Causeway's default.
+- Admin UI appspace selection (A2) was run live once over HTTP on a throwaway database (13 Dec 2026), not in a graphical
+  browser. The selection is a page, not a header control (A3 not built). The sign-in page is still Causeway's default.
 - Unattended jobs (J1) were run live once against a throwaway Postgres 17 database (12-13 Dec 2026), not the dev
   database. The `appspace_jobrunner` provisioning migrations (`V2026.12.12.11.05`, `V2026.12.12.11.10`) were applied
   first. With the default appspace listed, the job wrote two GRANTED rows (`job:sample`, ACTIVE). With an ACTIVE

@@ -298,7 +298,7 @@ To apply this recipe to another Causeway multi-module application:
   DEFINER, runtime role EXECUTE only). The server re-checks each choice. `AdminAppspaceFilter` re-checks the stored
   selection on every request. The session selection is the third source of `AppspaceRequestContext.verifiedAppspace()`.
   Tests: webapp suite 101 pass; `Smoke_IntegTest` and `ValidateDomainModel_IntegTest` boot. Migration verified in a
-  rolled-back transaction on scratch Postgres. Not committed; not run live in a browser.
+  rolled-back transaction on scratch Postgres. Committed as `feaae09`; run live over HTTP on 13 Dec 2026 (no browser).
 - 12 Dec 2026: Phase 4B step 4 (Causeway bridge) done for the pilot. The filter binds the verified appspace when it
   publishes the identity and clears it in a `finally` around the chain. Causeway's interaction filter owns the
   interaction lifetime. `BearerAuthenticator` is package-private. Test: `BearerTokenFilter_Test` (15), and the

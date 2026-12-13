@@ -248,7 +248,7 @@ An **appspace slug** is the URL-safe, unique name for an appspace (used as a sub
 - 12 Dec 2026: J1 (unattended work per appspace) built for the pilot: `AppspaceJobRunner`, `SampleJob` per appspace,
   `causeway.jobs.appspace-ids`. Job identity `appspace_jobrunner`. Tests: 94 pass. Not run live.
 - 12 Dec 2026: A2 (Admin UI appspace selection after sign-in) built. Webapp suite 101 pass. Migration verified in a
-  rolled-back transaction on scratch Postgres. Not committed; not run live in a browser. See the A2 result in the
+  rolled-back transaction on scratch Postgres. Committed as `feaae09`; run live over HTTP on 13 Dec 2026 (no browser). See the A2 result in the
   "Admin UI appspace selection" section.
 
 ## Outcome of this phase
@@ -830,7 +830,7 @@ blast radius is not acceptable.
   `ValidateDomainModel_IntegTest` and `Smoke_IntegTest` boot with the new wiring.
 - The scheduler uses the memory job store, so one app instance only.
 
-**A2 result (12 Dec 2026, pilot). Built, not committed; not run live in a browser.**
+**A2 result (12 Dec 2026, pilot). Built, committed (`feaae09`), and run live once over HTTP (13 Dec 2026).**
 - `AdminAppspaceSelectPage` at `/wicket/admin/appspace` lists the operator's own memberships
   (`AppspaceAccessStore.memberships`, backed by `appspaces_control.func_list_memberships`). Choosing one calls
   `AdminAppspaceSelection.select`, which re-checks the user, the membership and ACTIVE status on the server. The
@@ -851,7 +851,16 @@ blast radius is not acceptable.
   row for the member and none for another user; a direct read of the membership table is denied; PUBLIC has no EXECUTE.
 - Decided within A2: the selection ends when the membership fails or when the Wicket session ends (logout or the
   session timeout). No separate idle timer is added. Not built: a header dropdown (A3). The page is not reached by the
-  integration tests, so it has not been exercised in a browser.
+  integration tests.
+- Live run (13 Dec 2026): the built jar with `POSTGRESQL,ADMIN_UI` on a throwaway Postgres 17 database (not the dev
+  database). The session was driven over HTTP with `curl`, not a graphical browser. Signed in as `secman-admin`, then
+  `/wicket/admin/appspace` was checked in two states:
+  - No membership: the dropdown listed only "Choose One" (fail-closed).
+  - With an `APPSPACE_ADMIN` membership in `default`: Select was accepted and audited as GRANTED (`admin:select`,
+    "admin selection").
+  - After the membership was deleted and the page reloaded: the selection was cleared and audited as REFUSED
+    (`admin:select`, "selection ended: no membership").
+  - The page itself is still Causeway's default sign-in page, and the browser-rendered page was not checked.
 
 Current state. `SampleJob` runs only when `causeway.jobs.appspace-ids` is set (J1), and then as `appspace_jobrunner` in
 each listed appspace. Admin UI work runs bound only after the operator selects an appspace on `/wicket/admin/appspace`
