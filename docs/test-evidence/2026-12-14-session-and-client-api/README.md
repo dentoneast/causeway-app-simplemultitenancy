@@ -37,5 +37,5 @@ Inputs the scripts expect:
 Notes:
 - `alice` in `bearer-cookie-test.sh` is a token subject with no user in the throwaway database. The 403 result
   therefore covers an unknown subject, not a user who exists with no membership.
-- The 30-minute default timeout on the default app was not waited out. The 15-minute value in design B4 is not
-  configured in code; see the security document, section 11.
+- The 30-minute default timeout on the default app was not waited out. The code now sets `server.servlet.session.timeout=15m`
+  (design B4). The re-run of the idle test on a 15-minute app is deferred; see the security document, section 11.

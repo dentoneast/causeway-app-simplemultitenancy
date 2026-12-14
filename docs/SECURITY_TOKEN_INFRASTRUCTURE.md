@@ -300,7 +300,7 @@ Cookie reuse across appspaces (recipe item 10, `cookie-reuse-test.sh`, 11/11 per
 
 Session fixation (`fixation-test.sh`): a client-chosen `JSESSIONID` is replaced at login on both apps.
 
-Idle timeout (`idle-test.sh`, 60-second test app only): after 75 seconds idle, a session redirects to `/wicket/signin`. Design B4 says about 15 minutes, which is not configured in code (see section 11).
+Idle timeout (`idle-test.sh`, 60-second test app only): after 75 seconds idle, a session redirects to `/wicket/signin`. The code now sets 15 minutes (`server.servlet.session.timeout=15m`); the 15-minute re-run is deferred (see section 11).
 
 Scripts and saved outputs: `docs/test-evidence/2026-12-14-session-and-client-api/`.
 
@@ -327,7 +327,7 @@ Scripts and saved outputs: `docs/test-evidence/2026-12-14-session-and-client-api
   The per-action check has not been exercised live on a second appspace.
 - `external_subject` (IdP mapping) is not built. The pilot maps by `username` only.
 - Basic authentication is off. The cookie check on the API paths was run live on 14 Dec 2026 (401 with a session cookie alone, see section 9). A valid bearer combined with a cookie was run on `/restful/user`, `/graphql` and `/custom/` on 14 Dec 2026 (16/16 per app, both apps): the bearer identity is used and the cookie is ignored. The `/custom/` membership matrix is not run in full.
-- Session idle timeout: design B4 says about 15 minutes. No 15-minute timeout is set in code, so the effective timeout is Spring's 30-minute default. Verified only on a 60-second test app (14 Dec 2026, 75 s idle then redirect to sign-in). Open decision: set 15 minutes in `application.properties`, or accept 30 minutes and update design B4.
+- Session idle timeout: `server.servlet.session.timeout=15m` is now set in `application.properties` (design B4). The 15-minute value is not yet re-tested on a live app; that re-run is deferred. Earlier behaviour was verified only on a 60-second test app (14 Dec 2026, 75 s idle then redirect to sign-in).
 - Admin UI cookies: fixed on 14 Dec 2026. `JSESSIONID` and the Wicket remember-me cookies are `HttpOnly` and `SameSite=Strict`. `AppCookieAttributesFilter` applies these to Wicket's own cookies, which Wicket does not let us configure. `Secure` is set when `DOMAINAPP_COOKIE_SECURE=true`, which is required for any HTTPS deployment (default `false` for local HTTP). Verified live with the flag off and on.
 - The SQL Server equivalent (role split and TRUNCATE trigger) is not implemented.
 - Per-appspace schemas and dynamic datasource selection are not implemented.

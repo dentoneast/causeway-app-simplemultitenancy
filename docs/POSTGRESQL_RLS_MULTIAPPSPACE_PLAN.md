@@ -999,7 +999,7 @@ operators only. It is not part of the client REST API and is never exposed to cl
 4. Session cookies are `Secure`, `HttpOnly` and `SameSite=Strict`. Idle timeout about 15 minutes. The session ID is
    regenerated at login and invalidated at logout.
    *Status (14 Dec 2026):* regeneration at login verified by a fixation test. Idle expiry verified at 60 seconds on a test
-   app only. The 15-minute value is not configured in code (open, see the security doc, section 11).
+   app only. `server.servlet.session.timeout=15m` is now set in `application.properties`; the re-run on a 15-minute app is deferred.
 5. CSRF protection is enabled on every form. The spike (F, step 1 below) confirms that Wicket's CSRF prevention is active
    for every action.
 
