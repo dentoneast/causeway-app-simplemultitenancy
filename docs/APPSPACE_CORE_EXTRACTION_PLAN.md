@@ -1,6 +1,6 @@
 # Appspace core extraction plan
 
-Status: **proposal, not started.** Date: 14 Dec 2026.
+Status: **Phase 0, 1 and 2 done** (Phase 2 uncommitted on branch `extract-core`). Phases 3 to 5 not started. Date: 14 Dec 2026.
 Goal: move the appspace and bearer-auth code into shared library projects so other applications can use it.
 
 No code has been moved. Nothing here is committed.

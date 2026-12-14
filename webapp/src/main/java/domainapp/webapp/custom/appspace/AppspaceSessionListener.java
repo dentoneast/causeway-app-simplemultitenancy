@@ -1,5 +1,6 @@
 package domainapp.webapp.custom.appspace;
 
+import indeftly.appspace.context.AppspaceRequestContext;
 import java.sql.Connection;
 import java.sql.SQLException;
 import java.util.ArrayList;

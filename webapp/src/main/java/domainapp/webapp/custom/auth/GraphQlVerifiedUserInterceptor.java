@@ -1,5 +1,6 @@
 package domainapp.webapp.custom.auth;
 
+import indeftly.appspace.filter.BearerTokenFilter;
 import java.util.UUID;
 
 import reactor.core.publisher.Mono;

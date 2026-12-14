@@ -1,5 +1,6 @@
 package domainapp.webapp.custom.auth;
 
+import indeftly.appspace.filter.BearerTokenFilter;
 import static org.junit.jupiter.api.Assertions.assertNull;
 
 import org.junit.jupiter.api.Test;

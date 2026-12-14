@@ -1,5 +1,6 @@
 package domainapp.webapp.custom.auth;
 
+import indeftly.appspace.access.AppspaceAccessStore;
 import org.apache.causeway.applib.services.user.UserService;
 import org.apache.causeway.viewer.wicket.model.causeway.WicketApplicationInitializer;
 import org.apache.wicket.Application;

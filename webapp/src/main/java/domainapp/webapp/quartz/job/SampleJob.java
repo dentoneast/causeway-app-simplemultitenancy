@@ -16,7 +16,7 @@ import lombok.RequiredArgsConstructor;
 import lombok.extern.log4j.Log4j2;
 import domainapp.modules.simple.dom.so.SimpleObject;
 import domainapp.modules.simple.dom.so.SimpleObjects;
-import domainapp.webapp.custom.auth.AppspaceJobRunner;
+import indeftly.appspace.job.AppspaceJobRunner;
 
 /**
  * Sample unattended job. It runs in exactly one appspace, given by the {@link #APPSPACE_ID_KEY} job data, as the job

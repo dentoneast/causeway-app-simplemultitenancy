@@ -1,5 +1,6 @@
 package domainapp.webapp.custom.auth;
 
+import indeftly.appspace.access.AppspaceAccessStore;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertSame;
@@ -18,8 +19,8 @@ import org.apache.causeway.core.security.authorization.Authorizor;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
 
-import domainapp.webapp.custom.appspace.AppspaceRequestContext;
-import domainapp.webapp.custom.auth.AppspaceAccessStore.AppspaceAccess;
+import indeftly.appspace.context.AppspaceRequestContext;
+import indeftly.appspace.access.AppspaceAccessStore.AppspaceAccess;
 
 class AppspaceAuthorizor_Test {
 

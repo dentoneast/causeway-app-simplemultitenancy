@@ -13,7 +13,7 @@ import org.apache.causeway.applib.services.user.UserMemento;
 import org.apache.causeway.applib.services.xactn.TransactionalProcessor;
 
 import lombok.RequiredArgsConstructor;
-import domainapp.webapp.custom.auth.JobInteraction;
+import indeftly.appspace.job.JobInteraction;
 
 /**
  * Opens a Causeway interaction for the job user and runs the work in a transaction within it.

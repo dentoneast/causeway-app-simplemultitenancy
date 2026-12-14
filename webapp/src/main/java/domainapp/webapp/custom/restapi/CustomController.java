@@ -21,7 +21,7 @@ import lombok.RequiredArgsConstructor;
 
 import domainapp.modules.simple.dom.so.SimpleObject;
 import domainapp.modules.simple.dom.so.SimpleObjects;
-import domainapp.webapp.custom.auth.BearerTokenFilter;
+import indeftly.appspace.filter.BearerTokenFilter;
 
 @RestController
 @RequiredArgsConstructor(onConstructor_ = {@Inject})

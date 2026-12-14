@@ -1,5 +1,6 @@
 package domainapp.webapp.custom.auth;
 
+import indeftly.appspace.admin.AdminAppspaceSelection;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
@@ -18,8 +19,10 @@ import org.apache.wicket.markup.html.form.IChoiceRenderer;
 import org.apache.wicket.model.Model;
 import org.apache.wicket.request.cycle.RequestCycle;
 
-import domainapp.webapp.custom.auth.AdminAppspaceSelection.Selected;
-import domainapp.webapp.custom.auth.AppspaceAccessStore.AppspaceChoice;
+import indeftly.appspace.access.AppspaceAccessStore.AppspaceChoice;
+import indeftly.appspace.admin.AdminAppspaceSelection.Selected;
+import indeftly.appspace.context.AppspaceRequestContext;
+import indeftly.appspace.filter.AdminAppspaceFilter;
 
 /**
  * Lets an operator select the appspace for the Admin UI session, from their own memberships (plan 4B, A2).

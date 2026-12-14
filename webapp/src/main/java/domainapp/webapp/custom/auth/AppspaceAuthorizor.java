@@ -1,13 +1,16 @@
 package domainapp.webapp.custom.auth;
 
+import indeftly.appspace.access.AppspaceAccessStore;
 import org.apache.causeway.applib.Identifier;
 import org.apache.causeway.applib.services.iactnlayer.InteractionContext;
 import org.apache.causeway.core.security.authorization.Authorizor;
 import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.stereotype.Component;
 
-import domainapp.webapp.custom.appspace.AppspaceRequestContext;
-import domainapp.webapp.custom.auth.AppspaceAccessStore.AppspaceAccess;
+import indeftly.appspace.access.AppspaceAccessGate;
+import indeftly.appspace.access.AppspaceAccessStore.AppspaceAccess;
+import indeftly.appspace.context.AppspaceRequestContext;
+import indeftly.appspace.filter.BearerTokenFilter;
 
 /**
  * Appspace check on each action (plan 4B, step 5).

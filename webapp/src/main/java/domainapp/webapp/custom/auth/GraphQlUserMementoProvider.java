@@ -10,7 +10,8 @@ import org.springframework.stereotype.Component;
 import org.apache.causeway.applib.services.user.UserMemento;
 import org.apache.causeway.viewer.graphql.applib.auth.UserMementoProvider;
 
-import domainapp.webapp.custom.appspace.AppspaceRequestContext;
+import indeftly.appspace.context.AppspaceRequestContext;
+import indeftly.appspace.filter.BearerTokenFilter;
 
 /**
  * Supplies the Causeway user for each GraphQL field from the verified identity (plan 4B, step 6).
