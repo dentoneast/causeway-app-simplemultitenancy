@@ -11,6 +11,8 @@ import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
 
+import jakarta.servlet.http.Cookie;
+
 import org.junit.jupiter.api.Test;
 import org.springframework.dao.DataAccessResourceFailureException;
 import org.springframework.mock.web.MockHttpServletRequest;
@@ -258,5 +260,84 @@ class BearerTokenFilter_Test {
         }
 
         assertEquals(List.of(Optional.<UUID>empty()), seen);
+    }
+
+    /** Plan 4B, step 8: a session cookie alone never authenticates a client path. */
+    @Test
+    void cookieAloneIsRefusedWithoutIdentity() throws Exception {
+        var fixture = new Fixture();
+        var request = request("/custom/simpleObjects", null);
+        request.setCookies(new Cookie("JSESSIONID", "session-of-sven"));
+
+        var response = fixture.run(request);
+
+        assertEquals(401, response.getStatus());
+        assertEquals(0, fixture.chainCalls);
+        assertNull(request.getAttribute(BearerTokenFilter.VERIFIED_USER_ATTR));
+        assertEquals(Outcome.REFUSED, fixture.audit.get(0).outcome());
+    }
+
+    /** Plan 4B, step 8: Basic auth is refused even when a session cookie is also sent. */
+    @Test
+    void basicAuthWithSessionCookieIsRefused() throws Exception {
+        var fixture = new Fixture();
+        var request = request("/restful/user", "Basic c3ZlbjpwYXNz");
+        request.setCookies(new Cookie("JSESSIONID", "session-of-sven"));
+
+        var response = fixture.run(request);
+
+        assertEquals(401, response.getStatus());
+        assertEquals(0, fixture.chainCalls);
+        assertNull(request.getAttribute(BearerTokenFilter.VERIFIED_USER_ATTR));
+        assertEquals(Outcome.REFUSED, fixture.audit.get(0).outcome());
+    }
+
+    /** Plan 4B, step 8: the bridge yields no identity for a request the filter refused. */
+    @Test
+    void bridgeYieldsNoIdentityForARequestTheFilterRefused() throws Exception {
+        var fixture = new Fixture();
+        var strategy = new BearerTokenAuthenticationStrategy();
+        var refusedBasic = request("/restful/user", "Basic c3ZlbjpwYXNz");
+        var refusedNoMembership = request("/restful/user", "Bearer " + TOKEN);
+        fixture.access = new AppspaceAccess(false, "ACTIVE");
+
+        assertEquals(401, fixture.run(refusedBasic).getStatus());
+        assertEquals(403, fixture.run(refusedNoMembership).getStatus());
+
+        assertNull(strategy.lookupValid(refusedBasic, new MockHttpServletResponse()));
+        assertNull(strategy.lookupValid(refusedNoMembership, new MockHttpServletResponse()));
+    }
+
+    /** Plan 4B, step 8: a membership removed mid-session is refused on the next request. */
+    @Test
+    void membershipRemovedMidSessionIsRefusedOnTheNextRequest() throws Exception {
+        var fixture = new Fixture();
+
+        assertEquals(200, fixture.run(request("/custom/simpleObjects", "Bearer " + TOKEN)).getStatus());
+
+        fixture.access = new AppspaceAccess(false, "ACTIVE");
+        var second = fixture.run(request("/custom/simpleObjects", "Bearer " + TOKEN));
+
+        assertEquals(403, second.getStatus());
+        assertEquals(1, fixture.chainCalls);
+        assertEquals(List.of(Outcome.GRANTED, Outcome.REFUSED),
+                fixture.audit.stream().map(AuditEntry::outcome).toList());
+        assertEquals("no membership", fixture.audit.get(1).reason());
+    }
+
+    /** Plan 4B, step 8: every outcome on a client path writes exactly one audit row. */
+    @Test
+    void everyOutcomeOnAClientPathWritesExactlyOneAuditRow() throws Exception {
+        var fixture = new Fixture();
+
+        fixture.run(request("/home", null));
+        fixture.run(request("/graphql", null));
+        fixture.run(request("/graphql", "Bearer bad-token"));
+        fixture.run(request("/graphql", "Bearer " + TOKEN));
+        fixture.access = new AppspaceAccess(false, "ACTIVE");
+        fixture.run(request("/graphql", "Bearer " + TOKEN));
+
+        assertEquals(List.of(Outcome.REFUSED, Outcome.REFUSED, Outcome.REFUSED, Outcome.GRANTED, Outcome.REFUSED),
+                fixture.audit.stream().map(AuditEntry::outcome).toList());
     }
 }

@@ -540,7 +540,7 @@ step is built; the gap is listed.
 | 5 Appspace-aware Authorizor | Done for the pilot (12 Dec 2026) | `AppspaceAuthorizor` is selected by `AppspaceAuthorizorConfig` (an `AuthorizorChooser`). It returns Secman's answer AND a membership check on the bound appspace, on every visible or usable check. Unbound work (the Quartz `SampleJob`, the Admin UI) is decided by Secman alone. Appspace roles (identity section, step 7) are not built. The sudo role and perspective members bypass it. `AppspaceAuthorizor_Test` (11 pass). Not re-run live. |
 | 6 Close the other paths | Done for the pilot (14 Dec 2026) | Basic auth is disabled (`f234c1e`, 7 Dec); 401 on the running app 12 Dec, and 401 with the correct password on 14 Dec. GraphQL and REST run behind the filter. Wicket returns 404 without `ADMIN_UI` and 302 with it. Session cookies are refused by every API path (live, 14 Dec). Admin UI cookie attributes fixed (14 Dec, step 6 follow-up). A valid bearer sent with a cookie uses the bearer identity and ignores the cookie (live, 14 Dec, `/restful/user`). |
 | 7 Connection and RLS | Done for the tested paths | A-then-B on `/custom/simpleObjects` and `/graphql` (11 Dec) and on `/restful/.../listAll` (12 Dec). |
-| 8 Tests | Partial | Unit tests in `webapp/src/test/.../custom/auth` cover the filter, verifier, gate, strategy, bridge visibility and Admin UI gate. Live: cross-appspace isolation, refusal after revocation on the next request, and GRANTED and REFUSED audit rows. Cookie-only and Basic-with-session checks were run live on 14 Dec (step 6). Not built: an automated test that Basic is refused, a test that the bridge is unreachable outside the filter, and an automated cookie test. |
+| 8 Tests | Done for the pilot (14 Dec 2026), with a live-only gap | Automated (webapp suite 109 pass): cookie-only 401, Basic with a session cookie 401, bridge yields no identity for refused requests, membership removed mid-session refused on the next request, one audit row per outcome on client paths, and no-membership 403 (`BearerTokenFilter_Test`). Live (11, 12 and 14 Dec): cross-appspace isolation on REST, Restful Objects and GraphQL, GRANTED and REFUSED audit rows, Basic 401. Not automated: cross-appspace isolation through the full stack with Postgres RLS (live only). |
 
 1. **Spike (before phase 5).** Confirm in the running webapp that:
    - a servlet or Spring filter ahead of Causeway can read and verify a bearer token;
@@ -728,6 +728,26 @@ step is built; the gap is listed.
    - A membership removed mid-session is refused on the next request.
    - Every path through the filter writes an audit row (identity section, step 8).
    - The bridge cannot be reached from outside the filter.
+
+   **Result (14 Dec 2026, step 8 closed for the pilot).**
+   - Automated, added to `BearerTokenFilter_Test` (5 new tests; webapp suite 109 pass, up from 104; `mvn -o test`):
+     - `cookieAloneIsRefusedWithoutIdentity`: a session cookie with no bearer gets 401, no identity, one REFUSED row.
+     - `basicAuthWithSessionCookieIsRefused`: Basic plus a session cookie gets 401 (Basic stays disabled).
+     - `bridgeYieldsNoIdentityForARequestTheFilterRefused`: after the filter refuses a Basic request (401) and a
+       no-membership request (403), `BearerTokenAuthenticationStrategy.lookupValid` returns null for both. The bridge
+       reads only the attribute the filter sets.
+     - `membershipRemovedMidSessionIsRefusedOnTheNextRequest`: GRANTED (200), then the membership is removed, then
+       REFUSED (403, reason `no membership`) on the next request.
+     - `everyOutcomeOnAClientPathWritesExactlyOneAuditRow`: unmapped path, missing bearer, invalid bearer, granted and
+       refused each write one row, in order.
+   - Already covered and kept: `bridgeIsNotVisibleOutsideThePackage` (step 4, modifiers only) and the no-membership 403
+     (`verifiedTokenWithoutMembershipIsForbiddenAndDoesNotPublishIdentity`).
+   - Live, unchanged: REST, Restful Objects and GraphQL A-then-B isolation (11 and 12 Dec), the membership matrix
+     (11 Dec), `secman-admin` 403 on the second appspace (14 Dec), Basic 401 (14 Dec), cookie reuse 11/11 per app (14 Dec).
+   - Still live-only: cross-appspace isolation through the full stack with Postgres RLS. The HTTP tests run against the
+     filter and the authorizor, not the database. No automated integration test exists for this yet.
+   - Correction: the step 8 gap list said the bridge test and the automated cookie test were not built. They are built now (above).
+   - Not run in this step: the 15-minute idle timeout (step 6 follow-up, still deferred).
 
    **Verifying the rename on the running webapp (checklist, partially run; see result below).** Run it after the rename (`8d66815`) and the
    compose fix are in place, on a clean database volume.

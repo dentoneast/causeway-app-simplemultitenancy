@@ -302,6 +302,8 @@ Session fixation (`fixation-test.sh`): a client-chosen `JSESSIONID` is replaced 
 
 Idle timeout (`idle-test.sh`, 60-second test app only): after 75 seconds idle, a session redirects to `/wicket/signin`. The code now sets 15 minutes (`server.servlet.session.timeout=15m`); the 15-minute re-run is deferred (see section 11).
 
+Automated checks (plan 4B step 8, 14 Dec 2026, `BearerTokenFilter_Test`, webapp suite 109 pass): a session cookie alone gets 401 with no identity; Basic with a session cookie gets 401; the Causeway bridge returns no identity for a request the filter refused; a membership removed mid-session gets 403 on the next request; each outcome on a client path writes exactly one audit row.
+
 Scripts and saved outputs: `docs/test-evidence/2026-12-14-session-and-client-api/`.
 
 ## 10. Admin UI (Wicket)
@@ -326,6 +328,7 @@ Scripts and saved outputs: `docs/test-evidence/2026-12-14-session-and-client-api
   (`SampleJob`, Admin UI) is decided by Secman alone. The sudo role bypasses the check (a provisioning rule, not in code).
   The per-action check has not been exercised live on a second appspace.
 - `external_subject` (IdP mapping) is not built. The pilot maps by `username` only.
+- Cross-appspace isolation through the full stack (Postgres RLS with the API) is checked live only (11, 12 and 14 Dec 2026). The automated tests cover the filter and the authorizor, not the database. No automated integration test exists for this yet.
 - Basic authentication is off. The cookie check on the API paths was run live on 14 Dec 2026 (401 with a session cookie alone, see section 9). A valid bearer combined with a cookie was run on `/restful/user`, `/graphql` and `/custom/` on 14 Dec 2026 (16/16 per app, both apps): the bearer identity is used and the cookie is ignored. The `/custom/` membership matrix is not run in full.
 - Session idle timeout: `server.servlet.session.timeout=15m` is now set in `application.properties` (design B4). The 15-minute value is not yet re-tested on a live app; that re-run is deferred. Earlier behaviour was verified only on a 60-second test app (14 Dec 2026, 75 s idle then redirect to sign-in).
 - Admin UI cookies: fixed on 14 Dec 2026. `JSESSIONID` and the Wicket remember-me cookies are `HttpOnly` and `SameSite=Strict`. `AppCookieAttributesFilter` applies these to Wicket's own cookies, which Wicket does not let us configure. `Secure` is set when `DOMAINAPP_COOKIE_SECURE=true`, which is required for any HTTPS deployment (default `false` for local HTTP). Verified live with the flag off and on.
