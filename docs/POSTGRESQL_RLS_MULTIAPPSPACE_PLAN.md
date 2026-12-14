@@ -1103,9 +1103,13 @@ plan-change script), `424eb9b` (db README and recipe), `05ae360` (verify templat
 
 **Gaps (not built):**
 
-- Cookie and session access is not gated for expiry or grace. Only bearer paths are checked.
+- Expiry and grace are enforced on bearer paths only (`AppspaceAccessGate`). The Admin UI appspace selection
+  (`AdminAppspaceSelection`, re-checked by `AdminAppspaceFilter`) checks unlocked, membership and `status = ACTIVE`, but
+  not `valid_until` or grace. An ACTIVE appspace past its expiry therefore stays selectable in the Admin UI. Reads
+  are exposed; Admin UI writes are psql-only (item 5). Open. Fix: add the expiry and grace check to
+  `AdminAppspaceSelection` (decision pending).
 - Limits are off by default. `max_records` is not enforced anywhere.
-- Step 5 of Phase 4B (Authorizor) is still not built.
+- Step 5 of Phase 4B (Authorizor) is done for the pilot (see the Phase 4B table, row 5). Not a gap.
 
 **Verification (12 Dec 2026):**
 
@@ -1408,20 +1412,32 @@ Order of checks when work resumes:
 All 15 items in the decision table are closed (decided 8 Dec 2026). The table and the break-glass decision are now in
 "Resolved open items".
 
-Still open. These are build work, not decisions:
+Deferred items are listed below. Each item appears once, in one of the two tables. Status values: **Deferred** means
+a decision was made to postpone; **Open build work** means it is not decided, only not done.
 
-- Dynamic schema: `search_path` is built per connection with a configurable default (9 Dec 2026, step 5). Per-appspace
-  schemas are not built (section "Making the schema dynamic").
-- Plan step 6 (9 Dec 2026): done (see the revision log). The Jib build is local only. The push to `docker.io` is
-  deferred by decision (9 Dec 2026).
-- Plan step 7 (9 Dec 2026): done. The `rename-verify` stack is absent.
-- The `SQLSERVER` profile is unchanged and is not covered by this plan.
-- Deferred (9 Dec 2026, decided by user): SQL Server break-glass audit has no TRUNCATE trigger and no role split.
-  Not covered by the break-glass runbook, which is PostgreSQL only.
-- Deferred (9 Dec 2026, decided by user): Jib push to `docker.io`.
-- Deferred (12 Dec 2026, per open item 2): `external_subject` column and IdP mapping. Needed only when an external IdP is adopted.
-- Deferred (11 Dec 2026, decided by user): EclipseLink shared-cache isolation test (Phase 5 pre-work, step 1). Reads
-  may cross appspaces through the cache until it is run and any fix is decided.
+### Deferred decisions
+
+| Item | Group | Decided | Source | Reason | Reopens when |
+|---|---|---|---|---|---|
+| Appspace roles (identity section step 7) | Phase 4B | 12 Dec 2026 | Phase 4B step 5 result | Pilot uses Secman authorities plus membership only | A role model is needed per appspace |
+| 15-minute idle re-run (design B4) | Phase 4B | 14 Dec 2026 | User decision | Timeout set in `0e3c375`; only the 60-second run was done | Before any production session policy is claimed |
+| Live re-runs of steps 4 and 5 | Phase 4B | 14 Dec 2026 | Phase 4B table | The image was not rebuilt after the code changed | Next image build |
+| Live-only RLS isolation check (step 8) | Phase 4B | 14 Dec 2026 | Phase 4B step 8 | Cross-appspace isolation through Postgres RLS is checked live only, not automated | Automated RLS tests are added |
+| `external_subject` column and IdP mapping (open item 2) | Phase 4B | 12 Dec 2026 | Open item 2 | Needed only when an external IdP is adopted | An external IdP is adopted |
+| Break-glass approval workflow (option ii) | Phase 4B | 8 Dec 2026 | Break-glass decision (open item 7) | No approval workflow in the pilot; standing risk | A real incident needs emergency access |
+| EclipseLink shared-cache isolation test (step 1) | Phase 5 pre-work | 11 Dec 2026 | User decision | Reads may cross appspaces through the cache until the test runs | Phase 5 work resumes |
+| Jib push to `docker.io` | Platform/other | 9 Dec 2026 | User decision | The Jib build is local only | A registry push is needed |
+| SQL Server break-glass TRUNCATE trigger and role split | Platform/other | 9 Dec 2026 | User decision | Not covered by the PostgreSQL-only break-glass runbook | The `SQLSERVER` profile is brought into scope |
+
+### Deferred build work
+
+| Item | Status | Reason |
+|---|---|---|
+| Dynamic per-appspace schema | Open build work | `search_path` is set per connection with a configurable default (9 Dec 2026, step 5). Per-appspace schemas are not built (section "Making the schema dynamic"). |
+| `SQLSERVER` profile | Open build work | Unchanged and not covered by this plan. |
+| Plan step 6 (Jib build) | Done, push deferred | The build is local. The push is listed above. |
+| Plan step 7 (`rename-verify` stack) | Done | The `rename-verify` stack is absent. |
+| Expiry and grace check in Admin UI selection | Open build work | Listed under "Gaps (not built)" in the appspace registry section. |
 
 ## Resolved open items
 

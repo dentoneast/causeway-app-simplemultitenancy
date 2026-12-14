@@ -266,9 +266,8 @@ To apply this recipe to another Causeway multi-module application:
 - `webapp/.env.example` does not list the `CAUSEWAY_AUTH_BEARER_*` variables (not changed; documented in
   `docs/SECURITY_TOKEN_INFRASTRUCTURE.md`).
 - Nimbus defaults (JWKS cache, refetch limit, clock skew) are not measured.
-- Cookie access: a session cookie alone is refused on the API paths (14 Dec 2026). Admin UI cookie attributes are set (`SameSite=Strict`, `HttpOnly`, and `Secure` when `DOMAINAPP_COOKIE_SECURE=true`), verified live on 14 Dec 2026. A valid bearer with a cookie uses the bearer identity and ignores the cookie (`/restful/user`, live on 14 Dec 2026). GraphQL and `/custom/` with a bearer plus cookie are not yet tested.
-- Phase 4C grace and PENDING checks apply only to bearer-protected paths. Cookie and session access is not gated by
-  them. Plan record limits are not enforced.
+- Cookie access: a session cookie alone is refused on the API paths (14 Dec 2026). Admin UI cookie attributes are set (`SameSite=Strict`, `HttpOnly`, and `Secure` when `DOMAINAPP_COOKIE_SECURE=true`), verified live on 14 Dec 2026. A valid bearer with a cookie uses the bearer identity and ignores the cookie (16/16 on `/restful`, `/graphql` and `/custom`, both apps, live on 14 Dec 2026).
+- Phase 4C expiry and grace checks apply only to bearer-protected paths. The Admin UI appspace selection checks status `ACTIVE` and membership but not `valid_until` or grace, so an ACTIVE appspace past its expiry stays selectable. Open (plan, "Gaps (not built)"). Plan record limits are not enforced.
 
 ## 9. Deferred and options (not started)
 
