@@ -1,0 +1,18 @@
+PASS | session login sven (302 expected)                              | 302   | 302
+PASS | session cookie present                                         | 1     | 1
+PASS | /custom: bearer sven(default) + cookie                         | 200   | 200
+PASS |   body has default-object-1                                    | 1     | 1
+PASS | /custom: bearer sven(second) + cookie                          | 200   | 200
+PASS |   body has no default-object-1 (isolated appspace)             | 0     | 0
+PASS | /custom: cookie only, no bearer                                | 401   | 401
+PASS | /custom: bearer alice(no membership) + sven cookie             | 403   | 403
+PASS | /custom: bearer sven(non-member appspace) + cookie             | 403   | 403
+PASS | /graphql: bearer sven(default) + cookie                        | 200   | 200
+PASS |   body has data                                                | 1     | 1
+PASS | /graphql: bearer sven(second) + cookie                         | 200   | 200
+PASS | /graphql: cookie only, no bearer                               | 401   | 401
+PASS | /graphql: malformed bearer + cookie                            | 401   | 401
+PASS | /restful/user: bearer sven(default) + cookie                   | 200   | 200
+PASS | /restful/user: cookie only, no bearer                          | 401   | 401
+
+PASS=16 FAIL=0

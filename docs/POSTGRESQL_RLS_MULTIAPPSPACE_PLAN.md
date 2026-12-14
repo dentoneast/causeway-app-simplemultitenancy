@@ -685,8 +685,14 @@ step is built; the gap is listed.
    - `/restful/user` with the bearer and the `secman-admin` cookie: 200, `userName` `sven`. The cookie is ignored.
    - `/restful/user` with the cookie only: 401. With the cookie and `Bearer abc.def.ghi`: 401.
    - The access audit has two GRANTED rows for `sven` and two REFUSED rows (no bearer), and no row for `secman-admin`.
-   GraphQL and `/custom/` were not run with a valid bearer plus cookie. The same filter guards them, but their identity
-   was not checked.
+   **Bearer plus cookie on all client APIs (14 Dec 2026, throwaway database, both the default app and the 60-second app):**
+   16 of 16 checks pass on each (`/tmp/b4/bearer-cookie-test.sh`, output `bc-38080.txt`, `bc-38082.txt`). With a
+   `sven` session cookie, `/custom/simpleObjects` and `/graphql` return `sven`'s appspace data for each bearer. The cookie
+   does not change the identity or the appspace. A bearer for a non-member appspace or an unknown user gets `403`.
+   A cookie alone, or a malformed bearer, gets `401`. With a `secman-admin` cookie, a `secman-admin` bearer for the
+   default appspace gets `200` on both APIs, and for the second appspace `403` (no membership)
+   (`admin-cookie-38080.txt`, `admin-cookie-38082.txt`). The 16 checks also cover `/restful/user`: `200` with a bearer
+   plus cookie, `401` with the cookie alone.
 
    **Step 6 follow-up (Admin UI cookies, 14 Dec 2026):** the live response had `HttpOnly` only. Fixed in code:
    - `application.properties` sets `server.servlet.session.cookie.same-site=strict` and `http-only=true`.
@@ -698,7 +704,19 @@ step is built; the gap is listed.
    - Verified: unit test `AppCookieAttributesFilter_Test` (3 tests); full webapp suite 104 tests passing. Live on a
      throwaway database: default run gives `SameSite=Strict; HttpOnly` on `JSESSIONID`, `causewayWicketRememberMe` and
      `causewayWicketRememberMe_tz`; with `DOMAINAPP_COOKIE_SECURE=true` all three also carry `Secure`.
-   - Still open: the idle timeout and session ID regeneration (design B4) were not checked.
+   - Session checks (14 Dec 2026, throwaway database):
+     - Session fixation: a `JSESSIONID` chosen by the client is replaced at login on both apps (`fixation-38080.txt`,
+       `fixation-38082.txt`). Login issues a new ID.
+     - Idle timeout: on the 60-second app (`--server.servlet.session.timeout=60s`), a logged-in session is valid, and
+       after 75 seconds of no requests it redirects to `/wicket/signin` (`idle-38082.txt`). The default app uses Spring's
+       30-minute default; it was not waited out.
+     - Cookie reuse across appspaces (recipe item 10): one `sven` login cookie replayed with a default token, a second
+       appspace token and a non-member token. Each token sees only its own appspace (`/custom`: default objects, then
+       second-appspace objects). The non-member token gets `403`, and the cookie alone gets `401`. The cookie ID does not
+       change across API calls. 11 of 11 on both apps (`cookie-reuse-38080.txt`, `cookie-reuse-38082.txt`).
+     - Evidence and scripts: `docs/test-evidence/2026-12-14-session-and-client-api/` (README lists the fixtures and results).
+     - Not met: design B4 says about 15 minutes, and no 15-minute timeout is set in code. Open decision (see section 11
+       of the security doc).
 
 7. **Connection and RLS.** The phase 5 hook reads the same verified UUID from the same provider as the filter. Test
    the pooled-connection case (A then B) on both the REST and Restful Objects paths.
@@ -980,6 +998,8 @@ operators only. It is not part of the client REST API and is never exposed to cl
    repeats the selection and is audited. There is no cross-appspace view by default.
 4. Session cookies are `Secure`, `HttpOnly` and `SameSite=Strict`. Idle timeout about 15 minutes. The session ID is
    regenerated at login and invalidated at logout.
+   *Status (14 Dec 2026):* regeneration at login verified by a fixation test. Idle expiry verified at 60 seconds on a test
+   app only. The 15-minute value is not configured in code (open, see the security doc, section 11).
 5. CSRF protection is enabled on every form. The spike (F, step 1 below) confirms that Wicket's CSRF prevention is active
    for every action.
 

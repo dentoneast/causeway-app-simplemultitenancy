@@ -1,0 +1,6 @@
+pre-login JSESSIONID set: no
+login status: 302
+session ID changed at login: yes
+active check: 302 http://127.0.0.1:38082/wicket/object/simple.HomePageViewModel:AAAgFgLAYWb2QykMHiFxTTHcmzQi6YQXajw7Mz7J1ky3_Eus7QAFc3IAEWphdmEudXRpbC5IYXNoTWFwBQfawcMWYNEDAAJGAApsb2FkRmFjdG9ySQAJdGhyZXNob2xkeHA_QAAAAAAAAHcIAAAAEAAAAAB4?2
+sleeping 75s
+after idle: 302 http://127.0.0.1:38082/wicket/signin

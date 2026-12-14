@@ -1,0 +1,4 @@
+admin session login: 302 (302 expected)
+admin-bearer default | /custom 200 | /graphql 200
+admin-bearer second | /custom 403 | /graphql 403
+sven-bearer default | /custom 200 | /graphql 200

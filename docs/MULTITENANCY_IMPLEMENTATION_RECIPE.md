@@ -132,9 +132,9 @@ Status per step (from the plan, 12 Dec 2026 table; reproduced here as of 11 Dec 
 | 3 Token filter | Done for the pilot | RS256/JWKS, `iss`, `aud`, `exp`, `sub`, `appspace_id` verified. Deny by default: unlisted paths return 404 and are audited. No membership version claim (decision 9: per-request lookup). `BearerTokenFilter_Test` |
 | 4 Causeway bridge | Done for the pilot | The filter binds the verified appspace with the identity and clears it in `finally`. Causeway's interaction filter owns the interaction. `BearerAuthenticator` is package-private (`bridgeIsNotVisibleOutsideThePackage`). No async code; `SampleJob` is outside the bridge. Not re-run live |
 | 5 Appspace-aware Authorizor | Done for the pilot | `AppspaceAuthorizor`, selected by the `AuthorizorChooser` in `AppspaceAuthorizorConfig`: Secman's answer AND membership in the bound appspace. Unbound work (Quartz job, Admin UI) is decided by Secman alone. No appspace roles yet. Sudo role and perspective members bypass it. `AppspaceAuthorizor_Test` |
-| 6 Close other paths | Done for the pilot (14 Dec 2026) | Basic is 401 (also with the correct password). Wicket is 404 without `ADMIN_UI`. A session cookie alone gets 401 on `/restful`, `/graphql` and `/custom`. Admin UI cookies are `SameSite=Strict` and `HttpOnly`; `Secure` is set by `DOMAINAPP_COOKIE_SECURE=true` (required for HTTPS). A valid bearer sent with a cookie uses the bearer identity and ignores the cookie (live, `/restful/user`, 14 Dec). |
+| 6 Close other paths | Done for the pilot (14 Dec 2026) | Basic is 401 (also with the correct password). Wicket is 404 without `ADMIN_UI`. A session cookie alone gets 401 on `/restful`, `/graphql` and `/custom`. Admin UI cookies are `SameSite=Strict` and `HttpOnly`; `Secure` is set by `DOMAINAPP_COOKIE_SECURE=true` (required for HTTPS). A valid bearer with a cookie uses the bearer identity and ignores the cookie: 16/16 on `/custom`, `/graphql` and `/restful` on both apps. Session fixation is refused (ID regenerated at login). Idle expiry checked at 60 s on a test app only; the 15-minute design value is not configured (open). Evidence: `docs/test-evidence/2026-12-14-session-and-client-api/`. |
 | 7 Connection and RLS | Done for tested paths | A-then-B on `/custom`, `/graphql` (11 Dec) and `/restful` `listAll` (12 Dec) |
-| 8 Tests | Partial | Unit tests exist. Live cookie-only check done (14 Dec). Not built: automated Basic-refused test, bridge-unreachable test, automated cookie test |
+| 8 Tests | Partial | Unit tests exist. Live checks done (14 Dec): cookie-only 401; bearer plus cookie 16/16 per app; cookie reuse across appspaces 11/11 per app; fixation; idle expiry at 60 s. Scripts and output: `docs/test-evidence/2026-12-14-session-and-client-api/`. Not built: automated Basic-refused test, bridge-unreachable test, automated cookie test |
 
 Live checks run on 11 Dec 2026 (recorded in the plan, step 8): the membership matrix for REST and GraphQL, A-then-B
 isolation, revoke and re-grant, and the access audit rows (GRANTED and REFUSED). Refusal after revocation applies on
@@ -219,7 +219,10 @@ Use this list for each new Causeway multi-module app. Mark each item when run, w
 7. Membership: granted user passes; revoked user refused on the next request; audit row written each time.
 8. Causeway authorization: membership alone is not enough; Secman roles are required for actions.
 9. Basic auth refused (401). Wicket 404 without `ADMIN_UI`; 302 with it.
-10. Not yet run: EclipseLink shared-cache isolation (deferred); cookie or session reuse across appspaces.
+10. Cookie reuse across appspaces: run 14 Dec 2026 on the default and 60-second apps, 11/11 each. One session cookie
+    replayed with default, second-appspace and non-member tokens sees only the bearer's appspace, and a cookie without a
+    bearer gets 401 (`docs/test-evidence/2026-12-14-session-and-client-api/`). Not yet run: EclipseLink shared-cache
+    isolation (deferred).
 
 ## 6. Multi-module adaptation
 

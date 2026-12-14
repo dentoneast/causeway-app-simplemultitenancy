@@ -1,0 +1,14 @@
+PASS | login sven once (302)                                              | 302          | 302
+PASS | /custom default token + reused cookie (200)                        | 200          | 200
+PASS |   default-object-1 visible                                         | 1            | 1
+PASS |   second-object-1 not visible                                      | 0            | 0
+PASS | /custom second token + reused cookie (200)                         | 200          | 200
+PASS |   second-object-1 visible                                          | 1            | 1
+PASS |   default-object-1 not visible                                     | 0            | 0
+PASS | /custom non-member appspace token + reused cookie (403)            | 403          | 403
+PASS | /custom reused cookie, no bearer (401)                             | 401          | 401
+PASS | default, second, default alternation (200 200 200)                 | 200 200 200  | 200 200 200
+PASS |   after alternation, default still sees only default objects       | 0            | 0
+cookie id unchanged by API calls: yes
+
+PASS=11 FAIL=0

@@ -1,0 +1,4 @@
+login: HTTP/1.1 302 
+fixed id sent: fixedattackerid0123456789ABCDEF
+id issued at login: DC60735D1990A1FCAE9222779C9F381F
+regenerated: yes

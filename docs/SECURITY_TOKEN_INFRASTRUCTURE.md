@@ -292,7 +292,17 @@ Verified on 11 Dec 2026 against a fresh database:
 
 Live check (14 Dec 2026, throwaway database, HTTP only): with a valid Wicket session cookie and no bearer, `/restful/user`, `/graphql` (POST) and `/custom/simpleObjects` all return `401`. The cookie is not read by the API paths. Basic with the correct password also returns `401` alongside the cookie.
 
-Valid bearer with a cookie (same day, throwaway RS256 key served as a local JWKS): a bearer for `sven` plus the `secman-admin` session cookie on `/restful/user` returns `200` with `userName` `sven`. The cookie is ignored. The bearer alone also returns `sven`. The audit has GRANTED rows for `sven` only. Not verified: `/graphql` and `/custom/` with a bearer plus cookie, and the `/custom/` endpoint under the full membership matrix.
+Valid bearer with a cookie (same day, throwaway RS256 key served as a local JWKS): a bearer for `sven` plus the `secman-admin` session cookie on `/restful/user` returns `200` with `userName` `sven`. The cookie is ignored. The bearer alone also returns `sven`. The audit has GRANTED rows for `sven` only.
+
+Bearer plus cookie on `/graphql` and `/custom/` (14 Dec 2026, throwaway database, default app and 60-second app; `bearer-cookie-test.sh`, 16 checks each, both pass 16/16): with a `sven` cookie, each bearer returns its own appspace's data. A bearer for a non-member appspace or unknown user returns `403`. A cookie alone, or a malformed bearer, returns `401`. With a `secman-admin` cookie, the admin bearer for the default appspace returns `200` on both APIs, and for the second appspace `403`. The cookie does not change the identity. Not verified: the `/custom/` endpoint under the full membership matrix.
+
+Cookie reuse across appspaces (recipe item 10, `cookie-reuse-test.sh`, 11/11 per app): one login cookie replayed with default, second-appspace and non-member tokens. Each token sees only its own appspace data, the non-member token gets `403`, and the cookie alone gets `401`. The cookie ID does not change across API calls.
+
+Session fixation (`fixation-test.sh`): a client-chosen `JSESSIONID` is replaced at login on both apps.
+
+Idle timeout (`idle-test.sh`, 60-second test app only): after 75 seconds idle, a session redirects to `/wicket/signin`. Design B4 says about 15 minutes, which is not configured in code (see section 11).
+
+Scripts and saved outputs: `docs/test-evidence/2026-12-14-session-and-client-api/`.
 
 ## 10. Admin UI (Wicket)
 
@@ -316,7 +326,8 @@ Valid bearer with a cookie (same day, throwaway RS256 key served as a local JWKS
   (`SampleJob`, Admin UI) is decided by Secman alone. The sudo role bypasses the check (a provisioning rule, not in code).
   The per-action check has not been exercised live on a second appspace.
 - `external_subject` (IdP mapping) is not built. The pilot maps by `username` only.
-- Basic authentication is off. The cookie check on the API paths was run live on 14 Dec 2026 (401 with a session cookie alone, see section 9). A valid bearer combined with a cookie was tested live on 14 Dec 2026 on `/restful/user`: the bearer identity is used and the cookie is ignored. GraphQL and `/custom/` with a bearer plus cookie are not yet tested.
+- Basic authentication is off. The cookie check on the API paths was run live on 14 Dec 2026 (401 with a session cookie alone, see section 9). A valid bearer combined with a cookie was run on `/restful/user`, `/graphql` and `/custom/` on 14 Dec 2026 (16/16 per app, both apps): the bearer identity is used and the cookie is ignored. The `/custom/` membership matrix is not run in full.
+- Session idle timeout: design B4 says about 15 minutes. No 15-minute timeout is set in code, so the effective timeout is Spring's 30-minute default. Verified only on a 60-second test app (14 Dec 2026, 75 s idle then redirect to sign-in). Open decision: set 15 minutes in `application.properties`, or accept 30 minutes and update design B4.
 - Admin UI cookies: fixed on 14 Dec 2026. `JSESSIONID` and the Wicket remember-me cookies are `HttpOnly` and `SameSite=Strict`. `AppCookieAttributesFilter` applies these to Wicket's own cookies, which Wicket does not let us configure. `Secure` is set when `DOMAINAPP_COOKIE_SECURE=true`, which is required for any HTTPS deployment (default `false` for local HTTP). Verified live with the flag off and on.
 - The SQL Server equivalent (role split and TRUNCATE trigger) is not implemented.
 - Per-appspace schemas and dynamic datasource selection are not implemented.
