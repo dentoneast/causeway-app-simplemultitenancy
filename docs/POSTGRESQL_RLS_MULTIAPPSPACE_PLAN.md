@@ -520,7 +520,7 @@ Trade-offs to settle before implementation:
 - Membership is checked per request, or cached by a membership version claim. Per-request lookup is simpler and
   fine at modest scale.
 
-### Phase 4B: Causeway integration (partly implemented; status below)
+### Phase 4B: Causeway integration (done for the pilot scope; not complete, see status below)
 
 Causeway 3.6 (checked against the local artifacts) has an `Authenticator` and `Authorizor` SPI in
 `causeway-core-security`. The webapp excludes `causeway-security-spring` and Shiro, and authenticates users from the
@@ -528,8 +528,15 @@ Secman user store (passwords). The Restful Objects viewer offers only Basic auth
 bearer-token strategy. Secman's `ApplicationUser`, `ApplicationRole` and `ApplicationPermission` are global. The
 steps below connect the token design (phase 4 and the identity section) to Causeway without changing its authority.
 
-**Status at 12 Dec 2026.** Checked against the code in `webapp/src` and the live checks below. "Partial" means part of the
-step is built; the gap is listed.
+**Status at 14 Dec 2026.** Checked against the code in `webapp/src` and the live checks below. "Done for the pilot" means the
+step is built and tested for the pilot scope. Phase 4B is not complete: the open items are listed in each row, and the
+15-minute idle re-run and the live-only RLS check remain open.
+
+**Pilot scope.** The pilot covers one Causeway webapp with a local Secman user store, a bearer-token API for clients,
+Admin UI only under the `ADMIN_UI` profile, and psql scripts for admin writes. It is tested against throwaway databases and
+the local dev database only. Deferred beyond the pilot: external OIDC identities (`external_subject`), appspace roles
+(identity step 7), an approval workflow for break-glass access, automated RLS isolation tests, and the 15-minute idle
+re-run. "Done for the pilot" means a step works within these limits; it does not mean production-ready.
 
 | Step | Status | Evidence and gap |
 |---|---|---|
@@ -715,8 +722,11 @@ step is built; the gap is listed.
        second-appspace objects). The non-member token gets `403`, and the cookie alone gets `401`. The cookie ID does not
        change across API calls. 11 of 11 on both apps (`cookie-reuse-38080.txt`, `cookie-reuse-38082.txt`).
      - Evidence and scripts: `docs/test-evidence/2026-12-14-session-and-client-api/` (README lists the fixtures and results).
-     - Not met: design B4 says about 15 minutes, and no 15-minute timeout is set in code. Open decision (see section 11
-       of the security doc).
+     - Partly met: design B4 says about 15 minutes. `server.servlet.session.timeout=15m` is now set in
+       `application.properties` (`0e3c375`), but the idle test has only been run at 60 seconds. The re-run on a 15-minute
+       app is deferred (see section 11 of the security doc).
+     - Bearer plus cookie on `/custom`, `/graphql` and `/restful` (`bearer-cookie-test.sh`): 16 of 16 on each app
+       (`bc-38080.txt`, `bc-38082.txt`).
 
 7. **Connection and RLS.** The phase 5 hook reads the same verified UUID from the same provider as the filter. Test
    the pooled-connection case (A then B) on both the REST and Restful Objects paths.

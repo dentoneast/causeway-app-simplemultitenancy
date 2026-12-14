@@ -11,6 +11,12 @@ its status as of the last update.
 - Source of truth for the token and access model: `docs/SECURITY_TOKEN_INFRASTRUCTURE.md`.
 - Source of truth for the commit trail: `git log` on `main`. Commit hashes below are cited from it.
 
+**Pilot scope.** "Done for the pilot" means a step works within the pilot limits: one webapp with local Secman users,
+a bearer-token API for clients, the Admin UI only under the `ADMIN_UI` profile, and psql scripts for admin writes.
+Deferred beyond the pilot: external OIDC identities (`external_subject`), appspace roles, an approval workflow for
+break-glass access, automated RLS isolation tests, and the 15-minute idle re-run. The definition is also in the plan
+(Phase 4B). It does not mean production-ready.
+
 Status terms: **Done** (built and verified), **Done for tested paths** (built, verified on some paths only),
 **Partial** (part built; gap listed), **Not built**, **Deferred** (decided by the user, not started).
 
