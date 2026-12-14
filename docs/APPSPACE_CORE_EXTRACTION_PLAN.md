@@ -94,6 +94,52 @@ Each step must keep the webapp green.
 6. Re-run the live bearer, cookie, and appspace checks on the webapp. Results should match the 14 Dec evidence.
 7. Update the plan and recipe docs with the new module layout.
 
+## 4a. Phases
+
+Phases group the migration steps in section 4. Each phase ends with a gate. Do not start the next phase until its gate passes.
+
+### Phase 0: Decisions and baseline
+
+- Resolve open decisions 4 (config key prefix; check current key names), 5 (database ownership) and 6 (location and build).
+- Resolve the conflict in 2.3 about `AppspaceJobRunner`, `JobInteraction`, `AdminAppspaceSelection` and `AdminAppspaceFilter` (see `APP_SPECIFIC_APPSPACE_CODE.md`, section 8).
+- Record the baseline: run the webapp suite and confirm 109 tests pass.
+
+Gate: decisions 4 to 6 are marked decided, and the baseline is green.
+
+### Phase 1: Core library (step 1)
+
+- Create `indeftly-appspace-core` with its parent POM.
+- Copy the framework-neutral classes in 2.1 and their tests.
+
+Gate: core tests pass. The webapp is unchanged.
+
+### Phase 2: Webapp adopts core (steps 2 and 3)
+
+- Make `webapp` depend on core. Delete the moved copies, rename packages to `indeftly.appspace`, and fix imports.
+- Add core auto-configuration and simplify the webapp component scan.
+
+Gate: webapp suite passes with 109 tests, and there is no behaviour change.
+
+### Phase 3: Causeway module (step 4)
+
+- Create `indeftly-appspace-causeway-core` with the classes in 2.2.
+- Move the Causeway-bound pieces out of `webapp`.
+
+Gate: webapp suite passes. Check for duplicate beans (see Risks).
+
+### Phase 4: EclipseLink module (step 5)
+
+- Create `indeftly-appspace-eclipselink-core` with `AppspaceSessionListener`.
+
+Gate: its tests pass, and the webapp suite passes.
+
+### Phase 5: Verification and documentation (steps 6 and 7)
+
+- Re-run the live bearer, cookie and appspace checks. Results must match the 14 Dec evidence.
+- Update the plan and recipe docs with the new module layout.
+
+Gate: live checks match, and the docs describe the new layout.
+
 ## 5. Risks
 
 - **Security boundaries.** The bearer and appspace checks must keep the same order, the same audit writes, and the same `finally` clearing of `AppspaceRequestContext`. Verify with the existing tests, not by reading the code alone.
