@@ -132,9 +132,9 @@ Status per step (from the plan, 12 Dec 2026 table; reproduced here as of 11 Dec 
 | 3 Token filter | Done for the pilot | RS256/JWKS, `iss`, `aud`, `exp`, `sub`, `appspace_id` verified. Deny by default: unlisted paths return 404 and are audited. No membership version claim (decision 9: per-request lookup). `BearerTokenFilter_Test` |
 | 4 Causeway bridge | Done for the pilot | The filter binds the verified appspace with the identity and clears it in `finally`. Causeway's interaction filter owns the interaction. `BearerAuthenticator` is package-private (`bridgeIsNotVisibleOutsideThePackage`). No async code; `SampleJob` is outside the bridge. Not re-run live |
 | 5 Appspace-aware Authorizor | Done for the pilot | `AppspaceAuthorizor`, selected by the `AuthorizorChooser` in `AppspaceAuthorizorConfig`: Secman's answer AND membership in the bound appspace. Unbound work (Quartz job, Admin UI) is decided by Secman alone. No appspace roles yet. Sudo role and perspective members bypass it. `AppspaceAuthorizor_Test` |
-| 6 Close other paths | Partial | Basic is 401. Wicket is 404 without `ADMIN_UI`. Cookie behaviour not tested |
+| 6 Close other paths | Done for the pilot (14 Dec 2026) | Basic is 401 (also with the correct password). Wicket is 404 without `ADMIN_UI`. A session cookie alone gets 401 on `/restful`, `/graphql` and `/custom`. Open: Admin UI cookie has no `Secure` or `SameSite` (design B4) |
 | 7 Connection and RLS | Done for tested paths | A-then-B on `/custom`, `/graphql` (11 Dec) and `/restful` `listAll` (12 Dec) |
-| 8 Tests | Partial | Unit tests exist. Not built: automated Basic-refused test, bridge-unreachable test, cookie test |
+| 8 Tests | Partial | Unit tests exist. Live cookie-only check done (14 Dec). Not built: automated Basic-refused test, bridge-unreachable test, automated cookie test |
 
 Live checks run on 11 Dec 2026 (recorded in the plan, step 8): the membership matrix for REST and GraphQL, A-then-B
 isolation, revoke and re-grant, and the access audit rows (GRANTED and REFUSED). Refusal after revocation applies on
@@ -257,7 +257,7 @@ To apply this recipe to another Causeway multi-module application:
 - `webapp/.env.example` does not list the `CAUSEWAY_AUTH_BEARER_*` variables (not changed; documented in
   `docs/SECURITY_TOKEN_INFRASTRUCTURE.md`).
 - Nimbus defaults (JWKS cache, refetch limit, clock skew) are not measured.
-- Cookie and session access are not tested under the matrix.
+- Cookie access: a session cookie alone is refused on the API paths (14 Dec 2026). Not tested: a valid bearer with a cookie, and the Admin UI cookie attributes (`Secure`, `SameSite`) are not set.
 - Phase 4C grace and PENDING checks apply only to bearer-protected paths. Cookie and session access is not gated by
   them. Plan record limits are not enforced.
 

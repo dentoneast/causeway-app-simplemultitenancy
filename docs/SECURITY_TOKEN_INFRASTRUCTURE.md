@@ -290,7 +290,7 @@ Verified on 11 Dec 2026 against a fresh database:
 - Pending appspace and locked user return `403`. No or wrong bearer returns `401`.
 - Revoking a membership returns `403` on the next request. Re-granting returns `200`.
 
-Not verified: the `/custom/` endpoint under the same matrix, and cookie-based or other session-based access. Treat these as untested.
+Live check (14 Dec 2026, throwaway database, HTTP only): with a valid Wicket session cookie and no bearer, `/restful/user`, `/graphql` (POST) and `/custom/simpleObjects` all return `401`. The cookie is not read by the API paths. Basic with the correct password also returns `401` alongside the cookie. Not verified: a valid bearer sent together with a cookie (no signing key was used), and the `/custom/` endpoint under the full membership matrix (only the cookie-only check was run).
 
 ## 10. Admin UI (Wicket)
 
@@ -314,7 +314,8 @@ Not verified: the `/custom/` endpoint under the same matrix, and cookie-based or
   (`SampleJob`, Admin UI) is decided by Secman alone. The sudo role bypasses the check (a provisioning rule, not in code).
   The per-action check has not been exercised live on a second appspace.
 - `external_subject` (IdP mapping) is not built. The pilot maps by `username` only.
-- Basic authentication is off, but the cookie and session behaviour of the Restful and GraphQL endpoints has not been tested.
+- Basic authentication is off. The cookie check on the API paths was run live on 14 Dec 2026 (401 with a session cookie alone, see section 9). A valid bearer combined with a cookie has not been tested.
+- Admin UI session cookie: the live Set-Cookie for `JSESSIONID` has `HttpOnly` and `Path=/` only. `Secure` and `SameSite=Strict` (design section B4) are not set. Not fixed in phase 4B step 6.
 - The SQL Server equivalent (role split and TRUNCATE trigger) is not implemented.
 - Per-appspace schemas and dynamic datasource selection are not implemented.
 - The EclipseLink shared-cache test and the Jib image push are deferred.
