@@ -538,7 +538,7 @@ step is built; the gap is listed.
 | 3 Token filter | Done for the pilot (12 Dec 2026) | `BearerTokenVerifier` checks the RS256 signature (JWKS), `iss`, `aud`, `exp`, `sub` and `appspace_id`. Client paths (`/restful`, `/graphql`, `/custom`, `/api`) need a valid token. Deny by default: paths outside the client APIs and the public list are refused with 404 and audited. No membership version claim (decision 9: per-request lookup). `BearerTokenFilter_Test` (12 pass). |
 | 4 Causeway bridge | Done for the pilot (12 Dec 2026) | The filter binds the verified appspace with the verified identity and clears it in a `finally` around the chain. Causeway's Restful Objects interaction filter opens and closes the interaction. `BearerAuthenticator` and its request type are package-private (test `bridgeIsNotVisibleOutsideThePackage`). No async code in the webapp; the Quartz job runs as `sven` on the default appspace, outside the bridge. `BearerTokenFilter_Test` (15 pass), `BearerAuthenticator_Test` (7 pass). Not re-run live. |
 | 5 Appspace-aware Authorizor | Done for the pilot (12 Dec 2026) | `AppspaceAuthorizor` is selected by `AppspaceAuthorizorConfig` (an `AuthorizorChooser`). It returns Secman's answer AND a membership check on the bound appspace, on every visible or usable check. Unbound work (the Quartz `SampleJob`, the Admin UI) is decided by Secman alone. Appspace roles (identity section, step 7) are not built. The sudo role and perspective members bypass it. `AppspaceAuthorizor_Test` (11 pass). Not re-run live. |
-| 6 Close the other paths | Done for the pilot (14 Dec 2026) | Basic auth is disabled (`f234c1e`, 7 Dec); 401 on the running app 12 Dec, and 401 with the correct password on 14 Dec. GraphQL and REST run behind the filter. Wicket returns 404 without `ADMIN_UI` and 302 with it. Session cookies are refused by every API path (live, 14 Dec). Admin UI cookie attributes fixed (14 Dec, step 6 follow-up). Open: a valid bearer sent with a cookie. |
+| 6 Close the other paths | Done for the pilot (14 Dec 2026) | Basic auth is disabled (`f234c1e`, 7 Dec); 401 on the running app 12 Dec, and 401 with the correct password on 14 Dec. GraphQL and REST run behind the filter. Wicket returns 404 without `ADMIN_UI` and 302 with it. Session cookies are refused by every API path (live, 14 Dec). Admin UI cookie attributes fixed (14 Dec, step 6 follow-up). A valid bearer sent with a cookie uses the bearer identity and ignores the cookie (live, 14 Dec, `/restful/user`). |
 | 7 Connection and RLS | Done for the tested paths | A-then-B on `/custom/simpleObjects` and `/graphql` (11 Dec) and on `/restful/.../listAll` (12 Dec). |
 | 8 Tests | Partial | Unit tests in `webapp/src/test/.../custom/auth` cover the filter, verifier, gate, strategy, bridge visibility and Admin UI gate. Live: cross-appspace isolation, refusal after revocation on the next request, and GRANTED and REFUSED audit rows. Cookie-only and Basic-with-session checks were run live on 14 Dec (step 6). Not built: an automated test that Basic is refused, a test that the bridge is unreachable outside the filter, and an automated cookie test. |
 
@@ -678,9 +678,15 @@ step is built; the gap is listed.
    - `/restful/user` with the cookie and Basic `secman-admin:pass` (correct password): 401.
    - `/restful/user` with the cookie and `Bearer wrong-token`: 401.
 
-   Not covered: a valid bearer sent together with a session cookie (no signing key was used in this run, so the bearer
-   branch was not reached with a valid token). Bearer identity is set by the filter and is not expected to change with a
-   cookie. This is a gap, not a test.
+   **Valid bearer with a session cookie (live, 14 Dec 2026; closes the gap).** A throwaway RS256 key and JWKS were served
+   locally and the app ran on `POSTGRESQL,ADMIN_UI` with the `causeway.auth.bearer.*` settings. The session was signed in
+   as `secman-admin`; the bearer was issued for `sven`, a member of the default appspace.
+   - `/restful/user` with the bearer only: 200, `userName` `sven`.
+   - `/restful/user` with the bearer and the `secman-admin` cookie: 200, `userName` `sven`. The cookie is ignored.
+   - `/restful/user` with the cookie only: 401. With the cookie and `Bearer abc.def.ghi`: 401.
+   - The access audit has two GRANTED rows for `sven` and two REFUSED rows (no bearer), and no row for `secman-admin`.
+   GraphQL and `/custom/` were not run with a valid bearer plus cookie. The same filter guards them, but their identity
+   was not checked.
 
    **Step 6 follow-up (Admin UI cookies, 14 Dec 2026):** the live response had `HttpOnly` only. Fixed in code:
    - `application.properties` sets `server.servlet.session.cookie.same-site=strict` and `http-only=true`.
@@ -692,8 +698,7 @@ step is built; the gap is listed.
    - Verified: unit test `AppCookieAttributesFilter_Test` (3 tests); full webapp suite 104 tests passing. Live on a
      throwaway database: default run gives `SameSite=Strict; HttpOnly` on `JSESSIONID`, `causewayWicketRememberMe` and
      `causewayWicketRememberMe_tz`; with `DOMAINAPP_COOKIE_SECURE=true` all three also carry `Secure`.
-   - Still open: the idle timeout and session ID regeneration (design B4) were not checked. A valid bearer sent with a
-     cookie was not tested.
+   - Still open: the idle timeout and session ID regeneration (design B4) were not checked.
 
 7. **Connection and RLS.** The phase 5 hook reads the same verified UUID from the same provider as the filter. Test
    the pooled-connection case (A then B) on both the REST and Restful Objects paths.

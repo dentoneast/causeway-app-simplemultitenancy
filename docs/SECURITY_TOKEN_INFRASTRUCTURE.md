@@ -290,7 +290,9 @@ Verified on 11 Dec 2026 against a fresh database:
 - Pending appspace and locked user return `403`. No or wrong bearer returns `401`.
 - Revoking a membership returns `403` on the next request. Re-granting returns `200`.
 
-Live check (14 Dec 2026, throwaway database, HTTP only): with a valid Wicket session cookie and no bearer, `/restful/user`, `/graphql` (POST) and `/custom/simpleObjects` all return `401`. The cookie is not read by the API paths. Basic with the correct password also returns `401` alongside the cookie. Not verified: a valid bearer sent together with a cookie (no signing key was used), and the `/custom/` endpoint under the full membership matrix (only the cookie-only check was run).
+Live check (14 Dec 2026, throwaway database, HTTP only): with a valid Wicket session cookie and no bearer, `/restful/user`, `/graphql` (POST) and `/custom/simpleObjects` all return `401`. The cookie is not read by the API paths. Basic with the correct password also returns `401` alongside the cookie.
+
+Valid bearer with a cookie (same day, throwaway RS256 key served as a local JWKS): a bearer for `sven` plus the `secman-admin` session cookie on `/restful/user` returns `200` with `userName` `sven`. The cookie is ignored. The bearer alone also returns `sven`. The audit has GRANTED rows for `sven` only. Not verified: `/graphql` and `/custom/` with a bearer plus cookie, and the `/custom/` endpoint under the full membership matrix.
 
 ## 10. Admin UI (Wicket)
 
@@ -314,7 +316,7 @@ Live check (14 Dec 2026, throwaway database, HTTP only): with a valid Wicket ses
   (`SampleJob`, Admin UI) is decided by Secman alone. The sudo role bypasses the check (a provisioning rule, not in code).
   The per-action check has not been exercised live on a second appspace.
 - `external_subject` (IdP mapping) is not built. The pilot maps by `username` only.
-- Basic authentication is off. The cookie check on the API paths was run live on 14 Dec 2026 (401 with a session cookie alone, see section 9). A valid bearer combined with a cookie has not been tested.
+- Basic authentication is off. The cookie check on the API paths was run live on 14 Dec 2026 (401 with a session cookie alone, see section 9). A valid bearer combined with a cookie was tested live on 14 Dec 2026 on `/restful/user`: the bearer identity is used and the cookie is ignored. GraphQL and `/custom/` with a bearer plus cookie are not yet tested.
 - Admin UI cookies: fixed on 14 Dec 2026. `JSESSIONID` and the Wicket remember-me cookies are `HttpOnly` and `SameSite=Strict`. `AppCookieAttributesFilter` applies these to Wicket's own cookies, which Wicket does not let us configure. `Secure` is set when `DOMAINAPP_COOKIE_SECURE=true`, which is required for any HTTPS deployment (default `false` for local HTTP). Verified live with the flag off and on.
 - The SQL Server equivalent (role split and TRUNCATE trigger) is not implemented.
 - Per-appspace schemas and dynamic datasource selection are not implemented.
