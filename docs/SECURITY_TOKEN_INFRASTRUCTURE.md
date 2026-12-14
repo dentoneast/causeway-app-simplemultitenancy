@@ -315,7 +315,7 @@ Live check (14 Dec 2026, throwaway database, HTTP only): with a valid Wicket ses
   The per-action check has not been exercised live on a second appspace.
 - `external_subject` (IdP mapping) is not built. The pilot maps by `username` only.
 - Basic authentication is off. The cookie check on the API paths was run live on 14 Dec 2026 (401 with a session cookie alone, see section 9). A valid bearer combined with a cookie has not been tested.
-- Admin UI session cookie: the live Set-Cookie for `JSESSIONID` has `HttpOnly` and `Path=/` only. `Secure` and `SameSite=Strict` (design section B4) are not set. Not fixed in phase 4B step 6.
+- Admin UI cookies: fixed on 14 Dec 2026. `JSESSIONID` and the Wicket remember-me cookies are `HttpOnly` and `SameSite=Strict`. `AppCookieAttributesFilter` applies these to Wicket's own cookies, which Wicket does not let us configure. `Secure` is set when `DOMAINAPP_COOKIE_SECURE=true`, which is required for any HTTPS deployment (default `false` for local HTTP). Verified live with the flag off and on.
 - The SQL Server equivalent (role split and TRUNCATE trigger) is not implemented.
 - Per-appspace schemas and dynamic datasource selection are not implemented.
 - The EclipseLink shared-cache test and the Jib image push are deferred.
