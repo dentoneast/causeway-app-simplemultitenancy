@@ -304,7 +304,7 @@ Idle timeout (`idle-test.sh`, 60-second test app only): after 75 seconds idle, a
 
 Automated checks (plan 4B step 8, 14 Dec 2026, `BearerTokenFilter_Test`, webapp suite 109 pass): a session cookie alone gets 401 with no identity; Basic with a session cookie gets 401; the Causeway bridge returns no identity for a request the filter refused; a membership removed mid-session gets 403 on the next request; each outcome on a client path writes exactly one audit row.
 
-Scripts and saved outputs: `docs/test-evidence/2026-12-14-session-and-client-api/`.
+Scripts and saved outputs: `indeftly-appspace/indeftly-appspace-core/docs/test-evidence/2026-12-14-session-and-client-api/`.
 
 ## 10. Admin UI (Wicket)
 

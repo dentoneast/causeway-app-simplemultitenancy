@@ -127,7 +127,7 @@ Files, after the module split (15 Dec 2026, Phases 1 to 4 of the extraction plan
   and migration `V2026.12.11.10.00__create_membership_and_access_audit.sql`.
 
 The old `domainapp.webapp.custom.{auth,appspace}` classes are deleted from the webapp. The live checks on the
-14 Dec scripts were re-run on the new layout on 15 Dec 2026 (see the extraction plan, Phase 5), and again after the
+14 Dec scripts were re-run on the new layout on 15 Dec 2026 (see `indeftly-appspace/indeftly-appspace-core/docs/APPSPACE_CORE_EXTRACTION_PLAN.md`, Phase 5), and again after the
 store split (`1fce79c`) with the same results. Dated entries below
 keep the class names used on their date. For example, `BearerAuthenticator` is now `CausewayBearerAuthenticator`.
 
@@ -151,9 +151,9 @@ Status per step (from the plan, 12 Dec 2026 table; reproduced here as of 11 Dec 
 | 3 Token filter | Done for the pilot | RS256/JWKS, `iss`, `aud`, `exp`, `sub`, `appspace_id` verified. Deny by default: unlisted paths return 404 and are audited. No membership version claim (decision 9: per-request lookup). `BearerTokenFilter_Test` |
 | 4 Causeway bridge | Done for the pilot | The filter binds the verified appspace with the identity and clears it in `finally`. Causeway's interaction filter owns the interaction. `BearerAuthenticator` is package-private (`bridgeIsNotVisibleOutsideThePackage`). No async code; `SampleJob` is outside the bridge. Not re-run live |
 | 5 Appspace-aware Authorizor | Done for the pilot | `AppspaceAuthorizor`, selected by the `AuthorizorChooser` in `AppspaceAuthorizorConfig`: Secman's answer AND membership in the bound appspace. Unbound work (Quartz job, Admin UI) is decided by Secman alone. No appspace roles yet. Sudo role and perspective members bypass it. `AppspaceAuthorizor_Test` |
-| 6 Close other paths | Done for the pilot (14 Dec 2026) | Basic is 401 (also with the correct password). Wicket is 404 without `ADMIN_UI`. A session cookie alone gets 401 on `/restful`, `/graphql` and `/custom`. Admin UI cookies are `SameSite=Strict` and `HttpOnly`; `Secure` is set by `DOMAINAPP_COOKIE_SECURE=true` (required for HTTPS). A valid bearer with a cookie uses the bearer identity and ignores the cookie: 16/16 on `/custom`, `/graphql` and `/restful` on both apps. Session fixation is refused (ID regenerated at login). Idle expiry checked at 60 s on a test app only. `server.servlet.session.timeout=15m` is now set in code (design B4); the 15-minute re-run is deferred. Evidence: `docs/test-evidence/2026-12-14-session-and-client-api/`. |
+| 6 Close other paths | Done for the pilot (14 Dec 2026) | Basic is 401 (also with the correct password). Wicket is 404 without `ADMIN_UI`. A session cookie alone gets 401 on `/restful`, `/graphql` and `/custom`. Admin UI cookies are `SameSite=Strict` and `HttpOnly`; `Secure` is set by `DOMAINAPP_COOKIE_SECURE=true` (required for HTTPS). A valid bearer with a cookie uses the bearer identity and ignores the cookie: 16/16 on `/custom`, `/graphql` and `/restful` on both apps. Session fixation is refused (ID regenerated at login). Idle expiry checked at 60 s on a test app only. `server.servlet.session.timeout=15m` is now set in code (design B4); the 15-minute re-run is deferred. Evidence: `indeftly-appspace/indeftly-appspace-core/docs/test-evidence/2026-12-14-session-and-client-api/`. |
 | 7 Connection and RLS | Done for tested paths | A-then-B on `/custom`, `/graphql` (11 Dec) and `/restful` `listAll` (12 Dec) |
-| 8 Tests | Done for the pilot (14 Dec 2026) | Automated (webapp suite 109 pass): cookie-only 401; Basic with a session cookie 401; the bridge returns no identity for refused requests; a membership removed mid-session is refused on the next request; one audit row per outcome on client paths (`BearerTokenFilter_Test`, 5 new tests). Live (14 Dec): bearer plus cookie 16/16 per app; cookie reuse across appspaces 11/11 per app; fixation; idle expiry at 60 s. Gap: cross-appspace isolation through the full stack with Postgres RLS is checked live only. Scripts and output: `docs/test-evidence/2026-12-14-session-and-client-api/`. |
+| 8 Tests | Done for the pilot (14 Dec 2026) | Automated (webapp suite 109 pass): cookie-only 401; Basic with a session cookie 401; the bridge returns no identity for refused requests; a membership removed mid-session is refused on the next request; one audit row per outcome on client paths (`BearerTokenFilter_Test`, 5 new tests). Live (14 Dec): bearer plus cookie 16/16 per app; cookie reuse across appspaces 11/11 per app; fixation; idle expiry at 60 s. Gap: cross-appspace isolation through the full stack with Postgres RLS is checked live only. Scripts and output: `indeftly-appspace/indeftly-appspace-core/docs/test-evidence/2026-12-14-session-and-client-api/`. |
 
 Live checks run on 11 Dec 2026 (recorded in the plan, step 8): the membership matrix for REST and GraphQL, A-then-B
 isolation, revoke and re-grant, and the access audit rows (GRANTED and REFUSED). Refusal after revocation applies on
@@ -240,7 +240,7 @@ Use this list for each new Causeway multi-module app. Mark each item when run, w
 9. Basic auth refused (401). Wicket 404 without `ADMIN_UI`; 302 with it.
 10. Cookie reuse across appspaces: run 14 Dec 2026 on the default and 60-second apps, 11/11 each. One session cookie
     replayed with default, second-appspace and non-member tokens sees only the bearer's appspace, and a cookie without a
-    bearer gets 401 (`docs/test-evidence/2026-12-14-session-and-client-api/`). Not yet run: EclipseLink shared-cache
+    bearer gets 401 (`indeftly-appspace/indeftly-appspace-core/docs/test-evidence/2026-12-14-session-and-client-api/`). Not yet run: EclipseLink shared-cache
     isolation (deferred).
 
 ## 6. Multi-module adaptation

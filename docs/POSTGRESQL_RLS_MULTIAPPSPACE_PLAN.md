@@ -721,7 +721,7 @@ re-run. "Done for the pilot" means a step works within these limits; it does not
        appspace token and a non-member token. Each token sees only its own appspace (`/custom`: default objects, then
        second-appspace objects). The non-member token gets `403`, and the cookie alone gets `401`. The cookie ID does not
        change across API calls. 11 of 11 on both apps (`cookie-reuse-38080.txt`, `cookie-reuse-38082.txt`).
-     - Evidence and scripts: `docs/test-evidence/2026-12-14-session-and-client-api/` (README lists the fixtures and results).
+     - Evidence and scripts: `indeftly-appspace/indeftly-appspace-core/docs/test-evidence/2026-12-14-session-and-client-api/` (README lists the fixtures and results).
      - Partly met: design B4 says about 15 minutes. `server.servlet.session.timeout=15m` is now set in
        `application.properties` (`0e3c375`), but the idle test has only been run at 60 seconds. The re-run on a 15-minute
        app is deferred (see section 11 of the security doc).
