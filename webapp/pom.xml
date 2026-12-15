@@ -95,6 +95,13 @@
             <version>1.0.0-SNAPSHOT</version>
         </dependency>
 
+        <!-- Causeway-bound appspace beans (indeftly-appspace). Auto-configured: provides the beans in indeftly.appspace.causeway. -->
+        <dependency>
+            <groupId>indeftly-appspace</groupId>
+            <artifactId>indeftly-appspace-causeway-core</artifactId>
+            <version>1.0.0-SNAPSHOT</version>
+        </dependency>
+
         <!-- bearer token verification (RS256, JWKS). 10.0.2 fixes CVE-2023-52428 and CVE-2025-53864. -->
         <dependency>
             <groupId>com.nimbusds</groupId>

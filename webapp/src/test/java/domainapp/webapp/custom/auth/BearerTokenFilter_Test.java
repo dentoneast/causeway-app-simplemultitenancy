@@ -21,9 +21,10 @@ import indeftly.appspace.access.AppspaceAccessStore.AppspaceAccess;
 import indeftly.appspace.access.AppspaceAccessStore.AuditEntry;
 import indeftly.appspace.filter.BearerTokenFilter;
 import indeftly.appspace.auth.BearerTokenVerifier;
+import indeftly.appspace.causeway.auth.CausewayBearerTokenAuthenticationStrategy;
 
 /**
- * Plan step 8 bridge check. It needs Causeway, so it stays in the webapp until Phase 3. The filter tests are in
+ * Plan step 8 bridge check. It needs Causeway, so it stays in the webapp. The filter tests are in
  * indeftly-appspace-core.
  */
 class BearerTokenFilter_Test {
@@ -85,7 +86,7 @@ class BearerTokenFilter_Test {
     @Test
     void bridgeYieldsNoIdentityForARequestTheFilterRefused() throws Exception {
         var fixture = new Fixture();
-        var strategy = new BearerTokenAuthenticationStrategy();
+        var strategy = new CausewayBearerTokenAuthenticationStrategy();
         var refusedBasic = request("/restful/user", "Basic c3ZlbjpwYXNz");
         var refusedNoMembership = request("/restful/user", "Bearer " + TOKEN);
         fixture.access = new AppspaceAccess(false, "ACTIVE");
