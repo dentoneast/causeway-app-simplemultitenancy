@@ -276,7 +276,7 @@ To apply this recipe to another Causeway multi-module application:
   bound (Quartz `SampleJob`, Admin UI), Secman alone decides; refusing unbound work would stop the job. The sudo role
   and perspective members bypass the authorizor, so client users must not be given the sudo role.
 - Token issuance (exchange endpoint) is not built; the pilot token stub was replaced by JWKS verification (`91d5047`).
-- `webapp/.env.example` does not list the `CAUSEWAY_AUTH_BEARER_*` variables (not changed; documented in
+- `webapp/.env.example` does not list the `INDEFTLY_APPSPACE_AUTH_*` variables (not changed; documented in
   `docs/SECURITY_TOKEN_INFRASTRUCTURE.md`).
 - Nimbus defaults (JWKS cache, refetch limit, clock skew) are not measured.
 - Cookie access: a session cookie alone is refused on the API paths (14 Dec 2026). Admin UI cookie attributes are set (`SameSite=Strict`, `HttpOnly`, and `Secure` when `DOMAINAPP_COOKIE_SECURE=true`), verified live on 14 Dec 2026. A valid bearer with a cookie uses the bearer identity and ignores the cookie (16/16 on `/restful`, `/graphql` and `/custom`, both apps, live on 14 Dec 2026).

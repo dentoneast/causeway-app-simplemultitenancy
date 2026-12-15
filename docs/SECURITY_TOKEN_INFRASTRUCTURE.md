@@ -49,8 +49,8 @@ Client-supplied headers cannot set the verified user or appspace. Those attribut
 | Check | Requirement |
 |---|---|
 | Signature | RS256 only, verified against a key in the JWKS. `alg=none` and HMAC keys are refused. |
-| `iss` | Equals `CAUSEWAY_AUTH_BEARER_ISSUER`. |
-| `aud` | Contains `CAUSEWAY_AUTH_BEARER_AUDIENCE`. |
+| `iss` | Equals `INDEFTLY_APPSPACE_AUTH_ISSUER`. |
+| `aud` | Contains `INDEFTLY_APPSPACE_AUTH_AUDIENCE`. |
 | `exp` | Present and in the future. Expiry is checked with the library's default clock-skew tolerance. |
 | `sub` | Present and not blank. This is the Causeway/Secman username. |
 | `appspace_id` | Present. Must be a canonical UUID in lower case, for example `00000000-0000-0000-0000-000000000001`. Upper case or other UUID forms are refused. |
@@ -65,7 +65,7 @@ Required claims are `sub`, `iss`, `aud`, `exp` and `appspace_id`. A token missin
 - The stable identifier is `username` for the pilot (local Secman users). An `external_subject` column will be added only when an external IdP is adopted; until then the Secman username must equal the token `sub`.
 - Tested by `BearerAuthenticator_Test` (6 tests).
 
-**Fail closed:** if `CAUSEWAY_AUTH_BEARER_JWK_SET_URI`, `CAUSEWAY_AUTH_BEARER_ISSUER` or `CAUSEWAY_AUTH_BEARER_AUDIENCE` is empty, every bearer token is refused. The app logs a warning at startup in that case.
+**Fail closed:** if `INDEFTLY_APPSPACE_AUTH_JWK_SET_URI`, `INDEFTLY_APPSPACE_AUTH_ISSUER` or `INDEFTLY_APPSPACE_AUTH_AUDIENCE` is empty, every bearer token is refused. The app logs a warning at startup in that case.
 
 Refusals return `401` with `WWW-Authenticate: Bearer`. The response body does not say which check failed. The reason is written to the audit table and to the debug log.
 
@@ -163,9 +163,9 @@ RLS is a second layer. Even if a request passes the gate, it cannot read another
 
 | Property (env var) | Purpose | Default in `docker-compose.yml` |
 |---|---|---|
-| `causeway.auth.bearer.jwk-set-uri` (`CAUSEWAY_AUTH_BEARER_JWK_SET_URI`) | URL of the JWKS the app fetches | `${BEARER_JWK_SET_URI:-}` (empty, so bearer is off) |
-| `causeway.auth.bearer.issuer` (`CAUSEWAY_AUTH_BEARER_ISSUER`) | Expected `iss` | `${BEARER_ISSUER:-}` |
-| `causeway.auth.bearer.audience` (`CAUSEWAY_AUTH_BEARER_AUDIENCE`) | Expected `aud` value | `${BEARER_AUDIENCE:-}` |
+| `indeftly.appspace.auth.jwk-set-uri` (`INDEFTLY_APPSPACE_AUTH_JWK_SET_URI`) | URL of the JWKS the app fetches | `${BEARER_JWK_SET_URI:-}` (empty, so bearer is off) |
+| `indeftly.appspace.auth.issuer` (`INDEFTLY_APPSPACE_AUTH_ISSUER`) | Expected `iss` | `${BEARER_ISSUER:-}` |
+| `indeftly.appspace.auth.audience` (`INDEFTLY_APPSPACE_AUTH_AUDIENCE`) | Expected `aud` value | `${BEARER_AUDIENCE:-}` |
 | `SPRING_PROFILES_ACTIVE` | Includes `ADMIN_UI` to show the Admin UI | `POSTGRESQL` |
 
 Notes:
@@ -186,7 +186,7 @@ Notes:
 ### Publishing and rotating keys (IdP side)
 
 1. Generate a new RSA key pair for signing (2048 bits or more) in the IdP. Give it a unique `kid`.
-2. **Add** the public key to the JWKS served at `CAUSEWAY_AUTH_BEARER_JWK_SET_URI`. Keep the old key in place.
+2. **Add** the public key to the JWKS served at `INDEFTLY_APPSPACE_AUTH_JWK_SET_URI`. Keep the old key in place.
 3. Wait at least the cache lifetime (5 minutes, plus margin) so the app picks up the new key.
 4. Start issuing tokens signed with the new `kid`.
 5. Wait longer than the longest token lifetime. Tokens signed with the old key are then expired.
@@ -248,7 +248,7 @@ If the audit write fails, the request is refused. This is fail-closed behaviour,
 
 A client application must:
 
-1. Obtain an access token from the IdP for the audience `CAUSEWAY_AUTH_BEARER_AUDIENCE`.
+1. Obtain an access token from the IdP for the audience `INDEFTLY_APPSPACE_AUTH_AUDIENCE`.
 2. Include these claims in the token:
    - `iss`: exactly the configured issuer, including any trailing slash.
    - `aud`: contains the configured audience.

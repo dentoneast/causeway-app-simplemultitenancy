@@ -178,7 +178,7 @@ An **appspace slug** is the URL-safe, unique name for an appspace (used as a sub
   - Scratch containers `bg-pg-scratch` and `bg-mssql-scratch` stopped after the checks (not removed).
 - 9 Dec 2026, plan steps 3, 4 and 5 implemented, built and tested on the live stack.
   - Step 3 (token verification): `PilotTokenVerifier` is removed. `auth/BearerTokenVerifier` accepts only RS256 tokens
-    whose signature verifies against the JWKS at `causeway.auth.bearer.jwk-set-uri`. It checks `iss`, `aud`, `exp`,
+    whose signature verifies against the JWKS at `indeftly.appspace.auth.jwk-set-uri`. It checks `iss`, `aud`, `exp`,
     `sub` and a canonical lower-case `appspace_id`. If the JWKS URI, issuer or audience is unset, every token is refused.
     `BearerAuthenticator` accepts only an unlocked Secman user named by the verified subject. Unit tests:
     `BearerTokenVerifier_Test` (12). Live check against a local JWKS on port 8099, with issuer `https://idp.test/` and
