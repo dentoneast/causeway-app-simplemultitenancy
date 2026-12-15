@@ -115,17 +115,20 @@ Files, after the module split (15 Dec 2026, Phases 1 to 4 of the extraction plan
 
 - `indeftly-appspace-core` (`indeftly.appspace`, sub-packages `auth`, `filter`, `access`, `admin`, `job`, `context`):
   framework-neutral bearer verification, servlet filters, the access gate and store, and `AppspaceRequestContext`.
+  The store's unlocked-user check is the `UnlockedUserCheck` port; core supplies no implementation.
 - `indeftly-appspace-causeway-core` (`indeftly.appspace.causeway`, sub-packages `auth`, `access`, `admin`, `context`):
   the Causeway bindings (`CausewayBearerTokenAuthenticationStrategy`, `CausewayBearerAuthenticator`,
-  `CausewayAppspaceAuthorizor`, `CausewayGraphQlUserMementoProvider`, and the admin appspace selection). There is no
-  explicit Secman configuration: Secman's auto-configuration registers the password authenticator.
+  `CausewayAppspaceAuthorizor`, `CausewayGraphQlUserMementoProvider`, and the admin appspace selection), plus
+  `CausewaySecmanUnlockedUserCheck` (the Secman `applicationuser` lookup, `UNLOCKED` only) registered by `CausewayUnlockedUserConfig`.
+  There is no explicit Secman configuration: Secman's auto-configuration registers the password authenticator.
 - `indeftly-appspace-eclipselink-core` (`indeftly.appspace.eclipselink`): `AppspaceSessionListener`, selected by
   `eclipselink.session-event-listener`.
 - `webapp`: `custom/auth/GraphQlVerifiedUserInterceptor.java` (needs spring-graphql), `custom/restapi/CustomController.java`,
   and migration `V2026.12.11.10.00__create_membership_and_access_audit.sql`.
 
 The old `domainapp.webapp.custom.{auth,appspace}` classes are deleted from the webapp. The live checks on the
-14 Dec scripts were re-run on the new layout on 15 Dec 2026 (see the extraction plan, Phase 5). Dated entries below
+14 Dec scripts were re-run on the new layout on 15 Dec 2026 (see the extraction plan, Phase 5), and again after the
+store split (`1fce79c`) with the same results. Dated entries below
 keep the class names used on their date. For example, `BearerAuthenticator` is now `CausewayBearerAuthenticator`.
 
 Commit trail:
