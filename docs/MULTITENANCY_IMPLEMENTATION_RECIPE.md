@@ -111,12 +111,22 @@ Causeway 3.6 exposes `Authenticator` and `Authorizor` SPIs. The webapp uses the 
 `causeway-security-spring`. The Restful Objects viewer has no bearer strategy in the stock build, so a custom
 strategy is registered.
 
-Files: `webapp/src/main/java/domainapp/webapp/custom/auth/` (`BearerTokenFilter`, `BearerTokenVerifier`,
-`BearerAuthenticator`, `BearerAuthenticationRequest`, `BearerTokenAuthenticationStrategy`, `AppspaceAccessGate`,
-`AppspaceAccessStore`, `JdbcAppspaceAccessStore`, `AdminUiGateFilter`, `GraphQlUserMementoProvider`,
-`GraphQlVerifiedUserInterceptor`, `SecmanAuthenticatorConfig`), `custom/appspace/` (`AppspaceRequestContext`,
-`AppspaceSessionListener`), `custom/restapi/CustomController.java`, and migration
-`V2026.12.11.10.00__create_membership_and_access_audit.sql`.
+Files, after the module split (15 Dec 2026, Phases 1 to 4 of the extraction plan):
+
+- `indeftly-appspace-core` (`indeftly.appspace`, sub-packages `auth`, `filter`, `access`, `admin`, `job`, `context`):
+  framework-neutral bearer verification, servlet filters, the access gate and store, and `AppspaceRequestContext`.
+- `indeftly-appspace-causeway-core` (`indeftly.appspace.causeway`, sub-packages `auth`, `access`, `admin`, `context`):
+  the Causeway bindings (`CausewayBearerTokenAuthenticationStrategy`, `CausewayBearerAuthenticator`,
+  `CausewayAppspaceAuthorizor`, `CausewayGraphQlUserMementoProvider`, and the admin appspace selection). There is no
+  explicit Secman configuration: Secman's auto-configuration registers the password authenticator.
+- `indeftly-appspace-eclipselink-core` (`indeftly.appspace.eclipselink`): `AppspaceSessionListener`, selected by
+  `eclipselink.session-event-listener`.
+- `webapp`: `custom/auth/GraphQlVerifiedUserInterceptor.java` (needs spring-graphql), `custom/restapi/CustomController.java`,
+  and migration `V2026.12.11.10.00__create_membership_and_access_audit.sql`.
+
+The old `domainapp.webapp.custom.{auth,appspace}` classes are deleted from the webapp. The live checks on the
+14 Dec scripts were re-run on the new layout on 15 Dec 2026 (see the extraction plan, Phase 5). Dated entries below
+keep the class names used on their date. For example, `BearerAuthenticator` is now `CausewayBearerAuthenticator`.
 
 Commit trail:
 
