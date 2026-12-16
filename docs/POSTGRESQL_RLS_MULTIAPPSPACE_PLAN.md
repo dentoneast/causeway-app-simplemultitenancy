@@ -250,6 +250,14 @@ An **appspace slug** is the URL-safe, unique name for an appspace (used as a sub
 - 12 Dec 2026: A2 (Admin UI appspace selection after sign-in) built. Webapp suite 101 pass. Migration verified in a
   rolled-back transaction on scratch Postgres. Committed as `feaae09`; run live over HTTP on 13 Dec 2026 (no browser). See the A2 result in the
   "Admin UI appspace selection" section.
+- 15 Dec 2026: live re-runs on the build after the module split and the `UnlockedUserCheck` split (indeftly `1fce79c`).
+  Bearer and cookie checks 16 of 16 and cookie reuse 11 of 11, covering `/custom`, `/graphql` and `/restful/user`
+  (`2026-12-15-split-rerun-live-checks`). Idle expiry at the default `15m` timeout: after 960 s idle the session
+  redirects to `/wicket/signin` (`2026-12-15-idle-expiry-default-timeout`). Listener probe: each request sets the
+  verified appspace on its connection and the release resets it (`2026-12-15-listener-live-check`). The probe shows the
+  setting only; it does not prove row isolation. Status updated: the 15-minute idle re-run is closed; the live re-runs
+  of steps 2 and 4 are done; step 5 has REST and Restful Objects refusals live, with the GraphQL denial still open; the
+  live-only RLS check (step 8) remains open.
 
 ## Outcome of this phase
 
@@ -528,25 +536,24 @@ Secman user store (passwords). The Restful Objects viewer offers only Basic auth
 bearer-token strategy. Secman's `ApplicationUser`, `ApplicationRole` and `ApplicationPermission` are global. The
 steps below connect the token design (phase 4 and the identity section) to Causeway without changing its authority.
 
-**Status at 14 Dec 2026.** Checked against the code in `webapp/src` and the live checks below. "Done for the pilot" means the
+**Status at 15 Dec 2026.** Checked against the code in `webapp/src` and the live checks below. "Done for the pilot" means the
 step is built and tested for the pilot scope. Phase 4B is not complete: the open items are listed in each row, and the
-15-minute idle re-run and the live-only RLS check remain open.
+live-only RLS check (step 8) remains open.
 
 **Pilot scope.** The pilot covers one Causeway webapp with a local Secman user store, a bearer-token API for clients,
 Admin UI only under the `ADMIN_UI` profile, and psql scripts for admin writes. It is tested against throwaway databases and
 the local dev database only. Deferred beyond the pilot: external OIDC identities (`external_subject`), appspace roles
-(identity step 7), an approval workflow for break-glass access, automated RLS isolation tests, and the 15-minute idle
-re-run. "Done for the pilot" means a step works within these limits; it does not mean production-ready.
+(identity step 7), an approval workflow for break-glass access, and automated RLS isolation tests. "Done for the pilot" means a step works within these limits; it does not mean production-ready.
 
 | Step | Status | Evidence and gap |
 |---|---|---|
 | 1 Spike | Done | 5 Dec and 6 Dec (clean volume) runs. A query as a mapped user with the appspace UUID set was run live on 11 Dec. |
-| 2 Identity mapping | Done for the pilot (12 Dec 2026) | The token `sub` is matched exactly (case-sensitive) to the unique `username` of one `causewayextsecman.applicationuser` row; locked and unknown users are refused; the interaction uses the stored username. Unit tests: `BearerAuthenticator_Test` (6 pass). No `external_subject` column: it is deferred until an external IdP is adopted (open item 2). |
+| 2 Identity mapping | Done for the pilot (12 Dec 2026) | The token `sub` is matched exactly (case-sensitive) to the unique `username` of one `causewayextsecman.applicationuser` row; locked and unknown users are refused; the interaction uses the stored username. Unit tests: `BearerAuthenticator_Test` (6 pass). No `external_subject` column: it is deferred until an external IdP is adopted (open item 2). Live re-run 15 Dec 2026 (split build): `alice`, a token subject with no user row, is refused with "user unknown or locked" (`2026-12-15-split-rerun-live-checks`). |
 | 3 Token filter | Done for the pilot (12 Dec 2026) | `BearerTokenVerifier` checks the RS256 signature (JWKS), `iss`, `aud`, `exp`, `sub` and `appspace_id`. Client paths (`/restful`, `/graphql`, `/custom`, `/api`) need a valid token. Deny by default: paths outside the client APIs and the public list are refused with 404 and audited. No membership version claim (decision 9: per-request lookup). `BearerTokenFilter_Test` (12 pass). |
-| 4 Causeway bridge | Done for the pilot (12 Dec 2026) | The filter binds the verified appspace with the verified identity and clears it in a `finally` around the chain. Causeway's Restful Objects interaction filter opens and closes the interaction. `BearerAuthenticator` and its request type are package-private (test `bridgeIsNotVisibleOutsideThePackage`). No async code in the webapp; the Quartz job runs as `sven` on the default appspace, outside the bridge. `BearerTokenFilter_Test` (15 pass), `BearerAuthenticator_Test` (7 pass). Not re-run live. |
-| 5 Appspace-aware Authorizor | Done for the pilot (12 Dec 2026) | `AppspaceAuthorizor` is selected by `AppspaceAuthorizorConfig` (an `AuthorizorChooser`). It returns Secman's answer AND a membership check on the bound appspace, on every visible or usable check. Unbound work (the Quartz `SampleJob`, the Admin UI) is decided by Secman alone. Appspace roles (identity section, step 7) are not built. The sudo role and perspective members bypass it. `AppspaceAuthorizor_Test` (11 pass). Not re-run live. |
+| 4 Causeway bridge | Done for the pilot (12 Dec 2026) | The filter binds the verified appspace with the verified identity and clears it in a `finally` around the chain. Causeway's Restful Objects interaction filter opens and closes the interaction. `BearerAuthenticator` and its request type are package-private (test `bridgeIsNotVisibleOutsideThePackage`). No async code in the webapp; the Quartz job runs as `sven` on the default appspace, outside the bridge. `BearerTokenFilter_Test` (15 pass), `BearerAuthenticator_Test` (7 pass). Live re-run 15 Dec 2026 (split build): `bearer-cookie-test.sh` 16 of 16 on `/custom`, `/graphql` and `/restful/user` (`bc-38080.txt`). |
+| 5 Appspace-aware Authorizor | Done for the pilot (12 Dec 2026) | `AppspaceAuthorizor` is selected by `AppspaceAuthorizorConfig` (an `AuthorizorChooser`). It returns Secman's answer AND a membership check on the bound appspace, on every visible or usable check. Unbound work (the Quartz `SampleJob`, the Admin UI) is decided by Secman alone. Appspace roles (identity section, step 7) are not built. The sudo role and perspective members bypass it. `AppspaceAuthorizor_Test` (11 pass). Live, 15 Dec 2026 (split build): `/custom` returns 403 for `alice` (no membership) and for `sven` on the second appspace (no membership), and `secman-admin` is refused on the second appspace (`bc-38080.txt`). A GraphQL denial in a second appspace is not run live; it is open under step 8. |
 | 6 Close the other paths | Done for the pilot (14 Dec 2026) | Basic auth is disabled (`f234c1e`, 7 Dec); 401 on the running app 12 Dec, and 401 with the correct password on 14 Dec. GraphQL and REST run behind the filter. Wicket returns 404 without `ADMIN_UI` and 302 with it. Session cookies are refused by every API path (live, 14 Dec). Admin UI cookie attributes fixed (14 Dec, step 6 follow-up). A valid bearer sent with a cookie uses the bearer identity and ignores the cookie (live, 14 Dec, `/restful/user`). |
-| 7 Connection and RLS | Done for the tested paths | A-then-B on `/custom/simpleObjects` and `/graphql` (11 Dec) and on `/restful/.../listAll` (12 Dec). |
+| 7 Connection and RLS | Done for the tested paths | A-then-B on `/custom/simpleObjects` and `/graphql` (11 Dec) and on `/restful/.../listAll` (12 Dec). Listener probe, 15 Dec 2026: each request sets the verified appspace on its connection, and the release resets it (`2026-12-15-listener-live-check`). The probe shows the setting only, not row isolation. |
 | 8 Tests | Done for the pilot (14 Dec 2026), with a live-only gap | Automated (webapp suite 109 pass): cookie-only 401, Basic with a session cookie 401, bridge yields no identity for refused requests, membership removed mid-session refused on the next request, one audit row per outcome on client paths, and no-membership 403 (`BearerTokenFilter_Test`). Live (11, 12 and 14 Dec): cross-appspace isolation on REST, Restful Objects and GraphQL, GRANTED and REFUSED audit rows, Basic 401. Not automated: cross-appspace isolation through the full stack with Postgres RLS (live only). |
 
 1. **Spike (before phase 5).** Confirm in the running webapp that:
@@ -604,7 +611,8 @@ re-run. "Done for the pilot" means a step works within these limits; it does not
    - Tests: `BearerAuthenticator_Test` (6 pass, `mvn -o test` for the auth classes: 17 pass in total).
    - Not built: `external_subject`. Add it, with a migration and a lookup order, only when an external IdP is adopted
      (open item 2, option (ii)). Until then, the Secman username must equal the token `sub`.
-   - Live rerun not done: the change is behaviour-neutral for the exact match and is not yet deployed to the running stack.
+    - Live re-run 15 Dec 2026 on the split build (`2026-12-15-split-rerun-live-checks`): `alice` (token subject with no
+      user row) is refused with "user unknown or locked". The locked-user path is covered by unit tests only.
 
 3. **Token filter.** Verify the signature, issuer, audience, expiry, the `appspace_id` claim and the membership
    version. Apply it to `/api/v1/appspaces/**` and to every Causeway endpoint that clients call. Deny unmapped paths by
@@ -637,7 +645,8 @@ re-run. "Done for the pilot" means a step works within these limits; it does not
    - Tests: `BearerTokenFilter_Test` (15 pass: the binding is visible inside the chain, cleared after it, cleared when
      the chain throws, and a stale binding does not reach a later request). `BearerAuthenticator_Test` (7 pass, with the
      visibility check). Webapp suite: 69 pass (`mvn -o test`).
-   - Not run live: the image is not rebuilt, so the running stack still has the step 3 build.
+   - Live re-run 15 Dec 2026 on the split build: `bearer-cookie-test.sh` 16 of 16 (`bc-38080.txt`), covering `/custom`,
+     `/graphql` and `/restful/user`. The bridge binds the verified identity and appspace on every live request.
 
 5. **Appspace-aware authorization.** A custom `Authorizor` allows an action only if both hold:
    - the user has membership in the token's appspace (identity section, step 3);
@@ -667,8 +676,9 @@ re-run. "Done for the pilot" means a step works within these limits; it does not
      work, the user and appspace looked up, null user, Secman consulted first, failed read propagates, chooser selects
      and fails when absent). Webapp suite: 80 pass. `ValidateDomainModel_IntegTest` and `Smoke_IntegTest` boot the
      Spring context with the new beans (after `mvn -o install` of the webapp).
-   - Not run live: a denied action in a second appspace over REST and GraphQL. This is the remaining live check for
-     step 5 and belongs to step 8.
+   - Live, 15 Dec 2026 (split build, `bc-38080.txt`): `/custom` returns 403 for `alice` (no membership) and for `sven` on
+     the second appspace (no membership); `secman-admin` is refused on the second appspace. Not run live: a denied action
+     over GraphQL in a second appspace. That check belongs to step 8.
 
 6. **Close the other paths.**
    - **Restful Objects Basic auth:** disabled for client deployments. It is not used with the appspace token.
@@ -722,11 +732,11 @@ re-run. "Done for the pilot" means a step works within these limits; it does not
        second-appspace objects). The non-member token gets `403`, and the cookie alone gets `401`. The cookie ID does not
        change across API calls. 11 of 11 on both apps (`cookie-reuse-38080.txt`, `cookie-reuse-38082.txt`).
      - Evidence and scripts: `indeftly-appspace/indeftly-appspace-core/docs/test-evidence/2026-12-14-session-and-client-api/` (README lists the fixtures and results).
-     - Partly met: design B4 says about 15 minutes. `server.servlet.session.timeout=15m` is now set in
-       `application.properties` (`0e3c375`), but the idle test has only been run at 60 seconds. The re-run on a 15-minute
-       app is deferred (see section 11 of the security doc).
+     - Idle timeout at the default 15 minutes, live on 15 Dec 2026 (`2026-12-15-idle-expiry-default-timeout`): the
+       session is live before the wait; after 960 s idle it redirects to `/wicket/signin`. This closes the 15-minute
+       re-run (design B4). The 14 Dec 60-second run is kept as a regression check (`idle-38082.txt`).
      - Bearer plus cookie on `/custom`, `/graphql` and `/restful` (`bearer-cookie-test.sh`): 16 of 16 on each app
-       (`bc-38080.txt`, `bc-38082.txt`).
+       (`bc-38080.txt`, `bc-38082.txt`). Re-run 15 Dec 2026 on the split build: 16 of 16 (`bc-38080.txt`).
 
 7. **Connection and RLS.** The phase 5 hook reads the same verified UUID from the same provider as the filter. Test
    the pooled-connection case (A then B) on both the REST and Restful Objects paths.
@@ -757,7 +767,7 @@ re-run. "Done for the pilot" means a step works within these limits; it does not
    - Still live-only: cross-appspace isolation through the full stack with Postgres RLS. The HTTP tests run against the
      filter and the authorizor, not the database. No automated integration test exists for this yet.
    - Correction: the step 8 gap list said the bridge test and the automated cookie test were not built. They are built now (above).
-   - Not run in this step: the 15-minute idle timeout (step 6 follow-up, still deferred).
+   - The 15-minute idle timeout was run live on 15 Dec 2026 (see the step 6 follow-up). It is no longer open.
 
    **Verifying the rename on the running webapp (checklist, partially run; see result below).** Run it after the rename (`8d66815`) and the
    compose fix are in place, on a clean database volume.
@@ -1028,8 +1038,8 @@ operators only. It is not part of the client REST API and is never exposed to cl
    repeats the selection and is audited. There is no cross-appspace view by default.
 4. Session cookies are `Secure`, `HttpOnly` and `SameSite=Strict`. Idle timeout about 15 minutes. The session ID is
    regenerated at login and invalidated at logout.
-   *Status (14 Dec 2026):* regeneration at login verified by a fixation test. Idle expiry verified at 60 seconds on a test
-   app only. `server.servlet.session.timeout=15m` is now set in `application.properties`; the re-run on a 15-minute app is deferred.
+   *Status (15 Dec 2026):* regeneration at login verified by a fixation test. Idle expiry verified at 60 seconds (14 and 15 Dec)
+   and at the default 15-minute timeout (15 Dec, 960 s idle, `2026-12-15-idle-expiry-default-timeout`).
 5. CSRF protection is enabled on every form. The spike (F, step 1 below) confirms that Wicket's CSRF prevention is active
    for every action.
 
@@ -1128,8 +1138,11 @@ plan-change script), `424eb9b` (db README and recipe), `05ae360` (verify templat
 
 1. Add `AppspaceRlsSessionListener extends SessionEventAdapter`. Override `postBeginTransaction` and run
    `SELECT set_config('app.current_appspace', ?, true)` with the resolved appspace, or an empty string when none.
-   The `true` argument makes it transaction-local, so the value resets on commit or rollback and cannot leak to a
-   pooled connection.
+   The `true` argument would make it transaction-local, so the value resets on commit or rollback and cannot leak to a
+   pooled connection. As built, the listener uses the session-scoped form, `set_config(..., false)`, on acquire and
+   resets it on release (item 3's option, applied to every checkout; see the revision log, and
+   `2026-12-15-listener-live-check` for the live check). The live check shows the setting; row isolation is still
+   checked live only (phase 4B step 8).
 2. Register it in the persistence configuration: `eclipselink.session-event-listener`.
 3. Reads outside a transaction: enforce `@Transactional(readOnly = true)` in the service layer, or also set the
    value in `postAcquireConnection` and clear it in `preReleaseConnection`. Test this case explicitly.
@@ -1420,8 +1433,7 @@ a decision was made to postpone; **Open build work** means it is not decided, on
 | Item | Group | Decided | Source | Reason | Reopens when |
 |---|---|---|---|---|---|
 | Appspace roles (identity section step 7) | Phase 4B | 12 Dec 2026 | Phase 4B step 5 result | Pilot uses Secman authorities plus membership only | A role model is needed per appspace |
-| 15-minute idle re-run (design B4) | Phase 4B | 14 Dec 2026 | User decision | Timeout set in `0e3c375`; only the 60-second run was done | Before any production session policy is claimed |
-| Live re-runs of steps 4 and 5 | Phase 4B | 14 Dec 2026 | Phase 4B table | The image was not rebuilt after the code changed | Next image build |
+| Live GraphQL denial in a second appspace (steps 5 and 8) | Phase 4B | 15 Dec 2026 | Phase 4B table | Steps 2 and 4 and the REST and Restful Objects refusals were re-run live on 15 Dec; the GraphQL non-member denial is not in the script | Next live test run |
 | Live-only RLS isolation check (step 8) | Phase 4B | 14 Dec 2026 | Phase 4B step 8 | Cross-appspace isolation through Postgres RLS is checked live only, not automated | Automated RLS tests are added |
 | `external_subject` column and IdP mapping (open item 2) | Phase 4B | 12 Dec 2026 | Open item 2 | Needed only when an external IdP is adopted | An external IdP is adopted |
 | Break-glass approval workflow (option ii) | Phase 4B | 8 Dec 2026 | Break-glass decision (open item 7) | No approval workflow in the pilot; standing risk | A real incident needs emergency access |
@@ -1504,6 +1516,8 @@ The migrator policy covers `simple.simpleobject` only. The runbook and this sect
 
 ### Earlier resolved items
 
+- 15-minute idle re-run (design B4): closed 15 Dec 2026. Timeout `15m` (`0e3c375`), run at the default setting with 960 s
+  idle; the session redirected to `/wicket/signin` (`2026-12-15-idle-expiry-default-timeout`).
 - Appspace source: closed in phase 4. The scoped access token is adopted, and the path option is kept for
   multi-appspace views (phase 4).
 - Registry schema location (6 Dec 2026): option 1 (separate schema, same database) is chosen and implemented as
