@@ -135,16 +135,16 @@ A failed membership read propagates, so the member is not granted.
 
 ### Unattended jobs (decided 12 Dec 2026)
 
-A scheduled job runs in one appspace per trigger. Its identity is the Secman role `approle_jobrunner`, held by the
-Secman user `appuser_jobrunner`, which needs a membership row in each appspace it runs in. The job checks membership
+A scheduled job runs in one appspace per trigger. Its identity is the Secman role `approlesm_jobrunner`, held by the
+Secman user `appusersm_jobrunner`, which needs a membership row in each appspace it runs in. The job checks membership
 before it binds the appspace, and is refused without it. Each run is audited (GRANTED on start, REFUSED on a
 membership failure). The job never uses `sven` and never falls back to the default appspace. Accepted issue: one
 identity spans all appspaces; the per-run membership check limits each run to its own appspace.
 
-Provisioning (decided 12 Dec 2026): migration `V2026.12.12.11.05__add_appuser_jobrunner_secman_user.sql` creates the
-Secman user `appuser_jobrunner` (UNLOCKED, no password, so no interactive sign-in), the role `approle_jobrunner`, and an
+Provisioning (decided 12 Dec 2026): migration `V2026.12.12.11.05__add_appusersm_jobrunner_secman_user.sql` creates the
+Secman user `appusersm_jobrunner` (UNLOCKED, no password, so no interactive sign-in), the role `approlesm_jobrunner`, and an
 `APPSPACE_MEMBER` membership in `default`. This is the one exception to manual provisioning. The migration is
-idempotent. Migration `V2026.12.12.11.10__grant_appuser_jobrunner_list_simple_objects.sql` grants the role one
+idempotent. Migration `V2026.12.12.11.10__grant_appusersm_jobrunner_list_simple_objects.sql` grants the role one
 permission: `MEMBER VIEWING ALLOW` on `domainapp.modules.simple.dom.so.SimpleObjects#listAll`, the only call `SampleJob`
 makes. Any further grant for a new job needs its own migration. For any other appspace, add an `appspace_membership` row by hand before listing its id in
 `causeway.jobs.appspace-ids`. The property is empty by default, so no job is scheduled until it is set. Job-specific
@@ -340,7 +340,7 @@ Scripts and saved outputs: `indeftly-appspace/indeftly-appspace-core/docs/test-e
 - Admin UI appspace selection (A2) was run live once over HTTP on a throwaway database (13 Dec 2026), not in a graphical
   browser. The selection is a page, not a header control (A3 not built). The sign-in page is still Causeway's default.
 - Unattended jobs (J1) were run live once against a throwaway Postgres 17 database (12-13 Dec 2026), not the dev
-  database. The `appuser_jobrunner` provisioning migrations (`V2026.12.12.11.05`, `V2026.12.12.11.10`) were applied
+  database. The `appusersm_jobrunner` provisioning migrations (`V2026.12.12.11.05`, `V2026.12.12.11.10`) were applied
   first. With the default appspace listed, the job wrote two GRANTED rows (`job:sample`, ACTIVE). With an ACTIVE
   appspace that has no membership, it wrote a REFUSED row (`no membership`) and the job failed. Both runs used the
   built jar with the PostgreSQL profile on a non-standard port.

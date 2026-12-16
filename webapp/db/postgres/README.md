@@ -7,7 +7,7 @@ Creates the PostgreSQL database and two login roles used by the `causeway-app-si
 | `appuser_migrator` | Owns the `simplemultitenancy` database and its schemas. Used by Flyway for DDL and by provisioning. | `LOGIN NOSUPERUSER NOBYPASSRLS` |
 | `appuser_runtime` | Used by the running application. Receives DML only. Subject to row-level security once enabled. | `LOGIN NOSUPERUSER NOBYPASSRLS`, no DDL |
 
-Naming rule: role names use `approle_`, login and user names use `appuser_`. The owner login `appuser_auditor` keeps its name, and its group role is `approle_auditor`. The Secman job identity is user `appuser_jobrunner` with role `approle_jobrunner`. Existing databases must be recreated, or have the jobrunner user and role renamed and `flyway repair` run, because migration checksums change.
+Naming rule: database roles use `approle_`; database logins use `appuser_`; Secman roles use `approlesm_`; Secman users use `appusersm_`. The owner login `appuser_auditor` keeps its name, and its group role is `approle_auditor`. The Secman job identity is user `appusersm_jobrunner` with role `approlesm_jobrunner`. Exceptions: the Secman role `simple-superuser` and the test users `alice` and `sven` keep their names. Existing databases must be recreated, or have the jobrunner user and role renamed and `flyway repair` run, because migration checksums change.
 
 The scripts are idempotent and take passwords from the environment, so none are stored in the repository.
 

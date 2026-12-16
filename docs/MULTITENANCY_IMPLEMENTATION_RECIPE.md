@@ -309,12 +309,12 @@ To apply this recipe to another Causeway multi-module application:
   paths with 404 and audits them. Swagger UI is no longer public. Membership version not used (decision 9). Test:
   `BearerTokenFilter_Test`.
 - 12 Dec 2026: Unattended work and the Admin UI (plan, "Appspace for unattended work"): J1 (one trigger per appspace)
-  and A2 (selection after sign-in) confirmed. The job runs as the Secman role `approle_jobrunner` with a membership
+  and A2 (selection after sign-in) confirmed. The job runs as the Secman role `approlesm_jobrunner` with a membership
   in each appspace it runs in. Accepted issue: one identity spans all appspaces. Built in order: J1, then A2.
 - 12 Dec 2026: J1 built for the pilot. `AppspaceJobRunner` refuses a run without membership in an ACTIVE appspace and
   audits each run. `SampleJob` runs per appspace from `causeway.jobs.appspace-ids` (empty by default: no job runs).
   Tests: 94 pass.
-- 12 Dec 2026: `appuser_jobrunner` provisioned by migration `V2026.12.12.11.05` (the one exception to manual
+- 12 Dec 2026: `appusersm_jobrunner` provisioned by migration `V2026.12.12.11.05` (the one exception to manual
   provisioning): Secman user (UNLOCKED, no password), role, `APPSPACE_MEMBER` in `default` only. Migration
   `V2026.12.12.11.10` grants the role `MEMBER VIEWING ALLOW` on `SimpleObjects#listAll`, the only permission `SampleJob`
   needs. Other appspaces need a manual membership row. Verified on a copy of the dev schema; the second run changes

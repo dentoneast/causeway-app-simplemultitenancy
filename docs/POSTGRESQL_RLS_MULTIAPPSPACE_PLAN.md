@@ -28,8 +28,8 @@ An **appspace slug** is the URL-safe, unique name for an appspace (used as a sub
 
 ## Revision log
 
-- Names corrected to the prefix rule (16 Dec 2026): role names use `approle_`, login and user names use `appuser_`. Final
-  names: `appuser_migrator`, `appuser_runtime` (logins), `appuser_jobrunner` (Secman user), `approle_jobrunner` (Secman role),
+- Names corrected to the prefix rule (16 Dec 2026): database roles use `approle_`, database logins use `appuser_`, Secman roles use `approlesm_`, Secman users use `appusersm_`. Exceptions, not renamed: Secman role `simple-superuser` (also in `vehicle-passbook-parent`) and test users `alice` and `sven`. Final
+  names: `appuser_migrator`, `appuser_runtime` (logins), `appusersm_jobrunner` (Secman user), `approlesm_jobrunner` (Secman role),
   `approle_admin` and `approle_approver` (reserved group roles, not created), `appuser_auditor` (login) and `approle_auditor`
   (group role). An interim `approle_migrator`/`approle_runtime` rename made earlier on 16 Dec was reverted the same day. Migrations
   were edited and two were renamed, so checksums change. Existing databases must be recreated, or have the jobrunner user and role renamed and `flyway repair` run. Dated test evidence keeps the old names.
@@ -251,7 +251,7 @@ An **appspace slug** is the URL-safe, unique name for an appspace (used as a sub
   refusing unbound work would stop the job. Appspace roles are not built. Tests: `AppspaceAuthorizor_Test` (11 pass),
   webapp suite 80 pass, `ValidateDomainModel_IntegTest` and `Smoke_IntegTest` boot with the new beans. Not run live.
 - 12 Dec 2026: J1 (unattended work per appspace) built for the pilot: `AppspaceJobRunner`, `SampleJob` per appspace,
-  `causeway.jobs.appspace-ids`. Job identity `appuser_jobrunner`. Tests: 94 pass. Not run live.
+  `causeway.jobs.appspace-ids`. Job identity `appusersm_jobrunner`. Tests: 94 pass. Not run live.
 - 12 Dec 2026: A2 (Admin UI appspace selection after sign-in) built. Webapp suite 101 pass. Migration verified in a
   rolled-back transaction on scratch Postgres. Committed as `feaae09`; run live over HTTP on 13 Dec 2026 (no browser). See the A2 result in the
   "Admin UI appspace selection" section.
@@ -899,8 +899,8 @@ with an external IdP later (step 2 mapping makes that change local).
 #### Appspace for unattended work and the Admin UI (decided 12 Dec 2026: J1 and A2)
 
 **Decision (12 Dec 2026).** J1 for unattended work and A2 for the Admin UI are confirmed, built in that order.
-The job identity is the Secman role `approle_jobrunner`, the same role name for every appspace. The job runs as
-one Secman user, `appuser_jobrunner`, which needs an `appspace_membership` row in each appspace it runs in. A run
+The job identity is the Secman role `approlesm_jobrunner`, the same role name for every appspace. The job runs as
+one Secman user, `appusersm_jobrunner`, which needs an `appspace_membership` row in each appspace it runs in. A run
 is refused without that row. `sven` is not used.
 
 **Obvious issue, accepted for the pilot.** One identity is a member of every appspace, so a compromise of that
@@ -916,11 +916,11 @@ blast radius is not acceptable.
   that the job user has a membership, and that the appspace is ACTIVE. Each refusal writes a REFUSED audit row and throws,
   so the work does not run. A GRANTED row is written when a run starts. The appspace is bound only for the work, and the
   binding is cleared in a `finally`.
-- `SampleJob` needs an appspace in its job data and runs as `appuser_jobrunner`. It has no default appspace.
+- `SampleJob` needs an appspace in its job data and runs as `appusersm_jobrunner`. It has no default appspace.
 - `QuartzModule` schedules one job and one trigger per UUID in `causeway.jobs.appspace-ids`. The property is empty by
   default, so nothing is scheduled. An invalid UUID stops startup.
-- Provisioning (decided 12 Dec 2026): migration `V2026.12.12.11.05__add_appuser_jobrunner_secman_user.sql` creates the
-  Secman user `appuser_jobrunner` (UNLOCKED, no password), the role `approle_jobrunner`, and an `APPSPACE_MEMBER`
+- Provisioning (decided 12 Dec 2026): migration `V2026.12.12.11.05__add_appusersm_jobrunner_secman_user.sql` creates the
+  Secman user `appusersm_jobrunner` (UNLOCKED, no password), the role `approlesm_jobrunner`, and an `APPSPACE_MEMBER`
   membership in `default`. This is the one exception to manual provisioning. Migration `V2026.12.12.11.10` grants the
   role `MEMBER VIEWING ALLOW` on `SimpleObjects#listAll`, the only permission `SampleJob` needs. Other appspaces need an
   `appspace_membership` row added by hand before their id is listed in `causeway.jobs.appspace-ids`. Without the
@@ -928,7 +928,7 @@ blast radius is not acceptable.
 - Behaviour change: `SampleJob` no longer runs by default. It runs only after the property is set.
 - Migration result (13 Dec 2026): the dev database `simplemultitenancy` was migrated at app startup. Flyway applied
   `V2026.12.12.11.00`, `11.05` and `11.10`; history ends at `2026.12.12.11.10`, all rows successful. Checked in the dev
-  database: `appuser_jobrunner` exists (UNLOCKED, no password) with `APPSPACE_MEMBER` in `default` only. A backup was
+  database: `appusersm_jobrunner` exists (UNLOCKED, no password) with `APPSPACE_MEMBER` in `default` only. A backup was
   taken before the migration. The dev app returned HTTP 200 afterwards.
 - Tests: `AppspaceJobRunner_Test` (8), `SampleJob_Test` (3), `QuartzModule_Test` (3). Webapp suite 94 pass.
   `ValidateDomainModel_IntegTest` and `Smoke_IntegTest` boot with the new wiring.
@@ -966,7 +966,7 @@ blast radius is not acceptable.
     (`admin:select`, "selection ended: no membership").
   - The page itself is still Causeway's default sign-in page, and the browser-rendered page was not checked.
 
-Current state. `SampleJob` runs only when `causeway.jobs.appspace-ids` is set (J1), and then as `appuser_jobrunner` in
+Current state. `SampleJob` runs only when `causeway.jobs.appspace-ids` is set (J1), and then as `appusersm_jobrunner` in
 each listed appspace. Admin UI work runs bound only after the operator selects an appspace on `/wicket/admin/appspace`
 (A2). Unbound work (no selection) is decided by Secman alone, as before. The sign-in page is still Causeway's default
 `WicketSignInPage`, which `CausewayWicketApplication.getSignInPageClass()` returns.
