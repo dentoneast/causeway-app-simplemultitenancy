@@ -85,7 +85,7 @@ A refusal from the gate returns `403` with the body `access denied`. The specifi
 If the access check cannot reach the database, the request is refused with `503`. The app fails closed.
 
 Admin UI selection (A2, 12 Dec 2026): the Admin UI has no bearer token. An operator picks an appspace on
-`/wicket/admin/appspace`, and the choice is stored in the Wicket session (`domainapp.admin.selectedAppspace`). The
+`/wicket/admin/appspace`, and the choice is stored in the Wicket session (`indeftly.appspace.admin.selectedAppspace`). The
 server runs checks 1 to 4 again for the chosen appspace on every Admin UI request, through `AdminAppspaceFilter`. If a
 check fails, the selection is removed and the request is audited as REFUSED. The membership list shown on the page comes
 from `appspaces_control.func_list_memberships`, a SECURITY DEFINER function that `appuser_runtime` can execute. The

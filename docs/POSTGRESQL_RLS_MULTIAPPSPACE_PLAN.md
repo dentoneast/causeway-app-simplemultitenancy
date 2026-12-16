@@ -927,7 +927,7 @@ blast radius is not acceptable.
   (`AppspaceAccessStore.memberships`, backed by `appspaces_control.func_list_memberships`). Choosing one calls
   `AdminAppspaceSelection.select`, which re-checks the user, the membership and ACTIVE status on the server. The
   client's value is never trusted. The choice is stored as the Wicket session attribute
-  `domainapp.admin.selectedAppspace` (`AdminAppspaceSelection.Selected`). "Clear" removes it.
+  `indeftly.appspace.admin.selectedAppspace` (`AdminAppspaceSelection.Selected`). "Clear" removes it.
 - `AdminAppspaceSelectionInitializer` (a `WicketApplicationInitializer`) mounts the page and passes the store and user
   service to it through application metadata, so the page holds no Spring references.
 - `AdminAppspaceFilter` re-checks a stored selection on every request, before Wicket runs. A selection that no longer
@@ -1113,11 +1113,6 @@ plan-change script), `424eb9b` (db README and recipe), `05ae360` (verify templat
 
 **Gaps (not built):**
 
-- Expiry and grace are enforced on bearer paths only (`AppspaceAccessGate`). The Admin UI appspace selection
-  (`AdminAppspaceSelection`, re-checked by `AdminAppspaceFilter`) checks unlocked, membership and `status = ACTIVE`, but
-  not `valid_until` or grace. An ACTIVE appspace past its expiry therefore stays selectable in the Admin UI. Reads
-  are exposed; Admin UI writes are psql-only (item 5). Open. Fix: add the expiry and grace check to
-  `AdminAppspaceSelection` (decision pending).
 - Limits are off by default. `max_records` is not enforced anywhere.
 - Step 5 of Phase 4B (Authorizor) is done for the pilot (see the Phase 4B table, row 5). Not a gap.
 
@@ -1449,7 +1444,7 @@ a decision was made to postpone; **Open build work** means it is not decided, on
 | `SQLSERVER` profile | Open build work | Unchanged and not covered by this plan. |
 | Plan step 6 (Jib build) | Done, push deferred | The build is local. The push is listed above. |
 | Plan step 7 (`rename-verify` stack) | Done | The `rename-verify` stack is absent. |
-| Expiry and grace check in Admin UI selection | Open build work | Listed under "Gaps (not built)" in the appspace registry section. |
+| Expiry and grace check in Admin UI selection | Done, 16 Dec 2026 | `AdminAppspaceSelection` refuses `expired` past `valid_until` + `grace_days` and allows selection within grace. Unit tests: `AdminAppspaceSelection_Test` (11 pass). Live check not yet run. |
 
 ## Resolved open items
 
