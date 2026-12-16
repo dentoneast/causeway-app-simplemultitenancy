@@ -127,8 +127,9 @@ Not covered by this check:
 
 - Appspace roles. They are not built and have no schema column, so only membership is checked.
 - Appspace status and grace period. The gate checks these per request.
-- The `causeway.sudo` role and perspective members. Causeway lets them through without calling any authorizor. Client
-  users must not be given the sudo role. This is a provisioning rule, not enforced in code.
+- The `causeway.sudo` role and perspective members. Causeway lets them through without calling any authorizor. This is kept
+  as Causeway behaviour. Client users must not hold these roles. The control is provisioning: `webapp/db/postgres/check-sudo-perspective.sql`
+  (run by hand, read-only, 16 Dec 2026) lists every holder with their membership count. It is not enforced in code.
 
 A failed membership read propagates, so the member is not granted.
 
@@ -325,7 +326,7 @@ Scripts and saved outputs: `indeftly-appspace/indeftly-appspace-core/docs/test-e
 
 - The identity source (IdP) is not chosen. Token issuance is not part of this app.
 - Appspace roles do not exist, so the per-action check (Phase 4B step 5) uses membership only. Unbound internal work
-  (`SampleJob`, Admin UI) is decided by Secman alone. The sudo role bypasses the check (a provisioning rule, not in code).
+  (`SampleJob`, Admin UI) is decided by Secman alone. The sudo role bypasses the check (Causeway behaviour, kept; controlled by provisioning via `webapp/db/postgres/check-sudo-perspective.sql`).
   The per-action check has not been exercised live on a second appspace.
 - `external_subject` (IdP mapping) is not built. The pilot maps by `username` only.
 - Cross-appspace isolation through the full stack (Postgres RLS with the API) is checked live only (11, 12 and 14 Dec 2026). The automated tests cover the filter and the authorizor, not the database. No automated integration test exists for this yet.
