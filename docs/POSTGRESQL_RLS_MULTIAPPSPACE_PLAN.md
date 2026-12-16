@@ -28,7 +28,12 @@ An **appspace slug** is the URL-safe, unique name for an appspace (used as a sub
 
 ## Revision log
 
-- Roles renamed: `simpleapp_migrator` → `appuser_migrator`, `simpleapp_runtime` → `appuser_runtime`.
+- Names corrected to the prefix rule (16 Dec 2026): role names use `approle_`, login and user names use `appuser_`. Final
+  names: `appuser_migrator`, `appuser_runtime` (logins), `appuser_jobrunner` (Secman user), `approle_jobrunner` (Secman role),
+  `approle_admin` and `approle_approver` (reserved group roles, not created), `appuser_auditor` (login) and `approle_auditor`
+  (group role). An interim `approle_migrator`/`approle_runtime` rename made earlier on 16 Dec was reverted the same day. Migrations
+  were edited and two were renamed, so checksums change. Existing databases must be recreated, or have the jobrunner user and role renamed and `flyway repair` run. Dated test evidence keeps the old names.
+- Roles renamed: `simpleapp_migrator` → `appuser_migrator`, `simpleapp_runtime` → `appuser_runtime` (earlier rename).
 - Policy renamed: `appspace_isolation` → `appspace_isolation_policy`.
 - New phase 2: `appspace_registry` table, its seed row, slug resolution, and access rules.
 - Later phases renumbered (old phases 2 to 6 are now 3 to 7). Cross-references are updated.
@@ -246,7 +251,7 @@ An **appspace slug** is the URL-safe, unique name for an appspace (used as a sub
   refusing unbound work would stop the job. Appspace roles are not built. Tests: `AppspaceAuthorizor_Test` (11 pass),
   webapp suite 80 pass, `ValidateDomainModel_IntegTest` and `Smoke_IntegTest` boot with the new beans. Not run live.
 - 12 Dec 2026: J1 (unattended work per appspace) built for the pilot: `AppspaceJobRunner`, `SampleJob` per appspace,
-  `causeway.jobs.appspace-ids`. Job identity `appspace_jobrunner`. Tests: 94 pass. Not run live.
+  `causeway.jobs.appspace-ids`. Job identity `appuser_jobrunner`. Tests: 94 pass. Not run live.
 - 12 Dec 2026: A2 (Admin UI appspace selection after sign-in) built. Webapp suite 101 pass. Migration verified in a
   rolled-back transaction on scratch Postgres. Committed as `feaae09`; run live over HTTP on 13 Dec 2026 (no browser). See the A2 result in the
   "Admin UI appspace selection" section.
@@ -280,7 +285,7 @@ Delivered in phases 2 and 3: the appspace registry and the RLS policy on `simple
 Not delivered yet (see the phases below): EclipseLink listener, entity changes, application datasource split,
 and docker-compose wiring.
 
-The scripts and README use the `appuser_*` role names (renamed in phase 2).
+The scripts and README use the `appuser_*` login names and the `approle_*` role names (see the revision log).
 
 ## Current state (baseline)
 
@@ -894,8 +899,8 @@ with an external IdP later (step 2 mapping makes that change local).
 #### Appspace for unattended work and the Admin UI (decided 12 Dec 2026: J1 and A2)
 
 **Decision (12 Dec 2026).** J1 for unattended work and A2 for the Admin UI are confirmed, built in that order.
-The job identity is the Secman role `appspace_jobrunner`, the same role name for every appspace. The job runs as
-one Secman user, `appspace_jobrunner`, which needs an `appspace_membership` row in each appspace it runs in. A run
+The job identity is the Secman role `approle_jobrunner`, the same role name for every appspace. The job runs as
+one Secman user, `appuser_jobrunner`, which needs an `appspace_membership` row in each appspace it runs in. A run
 is refused without that row. `sven` is not used.
 
 **Obvious issue, accepted for the pilot.** One identity is a member of every appspace, so a compromise of that
@@ -911,11 +916,11 @@ blast radius is not acceptable.
   that the job user has a membership, and that the appspace is ACTIVE. Each refusal writes a REFUSED audit row and throws,
   so the work does not run. A GRANTED row is written when a run starts. The appspace is bound only for the work, and the
   binding is cleared in a `finally`.
-- `SampleJob` needs an appspace in its job data and runs as `appspace_jobrunner`. It has no default appspace.
+- `SampleJob` needs an appspace in its job data and runs as `appuser_jobrunner`. It has no default appspace.
 - `QuartzModule` schedules one job and one trigger per UUID in `causeway.jobs.appspace-ids`. The property is empty by
   default, so nothing is scheduled. An invalid UUID stops startup.
-- Provisioning (decided 12 Dec 2026): migration `V2026.12.12.11.05__add_appspace_jobrunner_secman_user.sql` creates the
-  Secman user `appspace_jobrunner` (UNLOCKED, no password), the role `appspace_jobrunner`, and an `APPSPACE_MEMBER`
+- Provisioning (decided 12 Dec 2026): migration `V2026.12.12.11.05__add_appuser_jobrunner_secman_user.sql` creates the
+  Secman user `appuser_jobrunner` (UNLOCKED, no password), the role `approle_jobrunner`, and an `APPSPACE_MEMBER`
   membership in `default`. This is the one exception to manual provisioning. Migration `V2026.12.12.11.10` grants the
   role `MEMBER VIEWING ALLOW` on `SimpleObjects#listAll`, the only permission `SampleJob` needs. Other appspaces need an
   `appspace_membership` row added by hand before their id is listed in `causeway.jobs.appspace-ids`. Without the
@@ -923,7 +928,7 @@ blast radius is not acceptable.
 - Behaviour change: `SampleJob` no longer runs by default. It runs only after the property is set.
 - Migration result (13 Dec 2026): the dev database `simplemultitenancy` was migrated at app startup. Flyway applied
   `V2026.12.12.11.00`, `11.05` and `11.10`; history ends at `2026.12.12.11.10`, all rows successful. Checked in the dev
-  database: `appspace_jobrunner` exists (UNLOCKED, no password) with `APPSPACE_MEMBER` in `default` only. A backup was
+  database: `appuser_jobrunner` exists (UNLOCKED, no password) with `APPSPACE_MEMBER` in `default` only. A backup was
   taken before the migration. The dev app returned HTTP 200 afterwards.
 - Tests: `AppspaceJobRunner_Test` (8), `SampleJob_Test` (3), `QuartzModule_Test` (3). Webapp suite 94 pass.
   `ValidateDomainModel_IntegTest` and `Smoke_IntegTest` boot with the new wiring.
@@ -961,7 +966,7 @@ blast radius is not acceptable.
     (`admin:select`, "selection ended: no membership").
   - The page itself is still Causeway's default sign-in page, and the browser-rendered page was not checked.
 
-Current state. `SampleJob` runs only when `causeway.jobs.appspace-ids` is set (J1), and then as `appspace_jobrunner` in
+Current state. `SampleJob` runs only when `causeway.jobs.appspace-ids` is set (J1), and then as `appuser_jobrunner` in
 each listed appspace. Admin UI work runs bound only after the operator selects an appspace on `/wicket/admin/appspace`
 (A2). Unbound work (no selection) is decided by Secman alone, as before. The sign-in page is still Causeway's default
 `WicketSignInPage`, which `CausewayWicketApplication.getSignInPageClass()` returns.
@@ -1060,10 +1065,10 @@ operators only. It is not part of the client REST API and is never exposed to cl
 
 **D. Database role**
 
-- The admin app connects with its own role, `appuser_admin`, not `appuser_runtime`. It has `LOGIN NOSUPERUSER
+- The admin app connects with its own role, `approle_admin`, not `appuser_runtime`. It has `LOGIN NOSUPERUSER
   NOBYPASSRLS`, the same DML grants as the runtime role on the application tables, and `EXECUTE` on a listing function
   for registry names (for example `simple.func_list_appspaces()`, `SECURITY DEFINER`, restricted to this role).
-- Client deployments never receive `appuser_admin` credentials. The runtime role keeps no registry listing access.
+- Client deployments never receive `approle_admin` credentials. The runtime role keeps no registry listing access.
 - Registry writes stay in the psql provisioning script (run as the migrator) until a UI write path is chosen.
 
 **E. Audit**
@@ -1076,11 +1081,11 @@ appspace (UUID and slug), the client address, the result and the time.
 
 1. Spike Wicket: confirm CSRF prevention, cookie flags, and that the profile hides the pages in client deployments.
 2. Add `application-ADMIN_UI.properties` with the Wicket and login settings.
-3. Add `appuser_admin` to `01-roles.sql` and the grants (`03-grants.sql`), and the listing function to the migration
+3. Add `approle_admin` to `01-roles.sql` and the grants (`03-grants.sql`), and the listing function to the migration
    folder. Verify with `04-verify.sql`.
 4. Implement the authorizer checks for platform and appspace roles.
 5. Restrict menus and pages to the admin set.
-6. Add a compose service `admin` on an internal network, with `appuser_admin` credentials.
+6. Add a compose service `admin` on an internal network, with `approle_admin` credentials.
 7. Tests: a request without CSRF token is refused; a non-operator is refused on admin pages; after selecting A, B's
    rows are not visible; a selection, a refusal and a provisioning action each write an audit row; the admin routes
    return 404 with the `ADMIN_UI` profile absent.
@@ -1439,7 +1444,7 @@ a decision was made to postpone; **Open build work** means it is not decided, on
 |---|---|---|---|---|---|
 | Appspace roles (identity section step 7) | Phase 4B | 12 Dec 2026 | Phase 4B step 5 result | Pilot uses Secman authorities plus membership only | A role model is needed per appspace |
 | `external_subject` column and IdP mapping (open item 2) | Phase 4B | 12 Dec 2026 | Open item 2 | Needed only when an external IdP is adopted | An external IdP is adopted |
-| Break-glass approval workflow (option ii) | Phase 4B | 8 Dec 2026; accepted risk 16 Dec 2026 | Break-glass decision (open item 7) | Option B: no approval step in the pilot. Accepted risk with a named owner and a logged review cadence | A second client goes live, or an auditor requires segregation of duties (then option ii, with approver role `appuser_approver`) |
+| Break-glass approval workflow (option ii) | Phase 4B | 8 Dec 2026; accepted risk 16 Dec 2026 | Break-glass decision (open item 7) | Option B: no approval step in the pilot. Accepted risk with a named owner and a logged review cadence | A second client goes live, or an auditor requires segregation of duties (then option ii, with approver role `approle_approver`) |
 | EclipseLink shared-cache isolation test (step 1) | Phase 5 pre-work | 11 Dec 2026 | User decision | Reads may cross appspaces through the cache until the test runs | Phase 5 work resumes |
 | Jib push to `docker.io` | Platform/other | 9 Dec 2026 | User decision | The Jib build is local only | A registry push is needed |
 | SQL Server break-glass TRUNCATE trigger and role split | Platform/other | 9 Dec 2026 | User decision | Not covered by the PostgreSQL-only break-glass runbook | The `SQLSERVER` profile is brought into scope |
@@ -1470,7 +1475,7 @@ Recommendations are not decisions until the Decision column is filled in.
 | 3 | Wicket scope (phase 4B step 6) | (i) enabled everywhere (current); (ii) `ADMIN_UI` profile only; (iii) separate internal `admin` service, plus (ii) | (ii) with (iii) | Chosen: (ii) with (iii), 8 Dec 2026 |
 | 4 | Cross-appspace operators | (i) none; (ii) platform role with an audited bypass policy; (iii) platform role lists appspaces but cannot read their data | (i) | Chosen: (i), 8 Dec 2026 |
 | 5 | Admin UI writes | (i) psql script only (current); (ii) UI calls through `SECURITY DEFINER` functions; (iii) admin API | (i) now | Chosen: (i) now, 8 Dec 2026 |
-| 6 | Admin database role | (i) separate `appuser_admin`; (ii) reuse `appuser_runtime` with a listing function | (i) | Chosen: (i), 8 Dec 2026 |
+| 6 | Admin database role | (i) separate `approle_admin`; (ii) reuse `appuser_runtime` with a listing function | (i) | Chosen: (i), 8 Dec 2026 |
 | 7 | Break-glass (explained below) | (i) none; (ii) time-limited, audited, approved by a second operator; (iii) time-limited and audited, no approval | (i) | Chosen: (i), 8 Dec 2026 |
 | 8 | Operator MFA and lockout values (phase 4B, Admin UI, B2) | Proposal: TOTP required; lock after 5 failures in 15 minutes for 15 minutes. Or other values | Proposal as written | Chosen: proposal as written, 8 Dec 2026 |
 | 9 | Membership check (identity section step 4) | (i) per-request lookup; (ii) cache keyed by `(user, appspace, membership_version)` | (i) | Chosen: (i), 8 Dec 2026 |
@@ -1500,13 +1505,13 @@ standing risk. Option (ii) can be added later as a new decision if a real incide
 
 **Decision (16 Dec 2026): option B, accepted risk.** The pilot keeps option (i): no approval step. The single-DBA route
 is accepted as a standing risk, on these conditions:
-- **Owner (decided 16 Dec 2026):** role `appuser_auditor` (chosen over `appuser_reviewer`). The owner is responsible for
-  the review cadence below and for this acceptance. The owner is a role name, so the pilot is not signed off until the
-  named person who holds this review is recorded here as well.
+- **Owner (decided 16 Dec 2026):** login `appuser_auditor`, a member of group role `approle_auditor` (chosen over `appuser_reviewer`). The owner is responsible for
+  the review cadence below and for this acceptance. The owner is a login name, so the pilot is not signed off until the
+  named person who uses this login is recorded here as well.
 - **Review cadence (decided 16 Dec 2026):** monthly. The owner reviews every `BREAK_GLASS_SQL` row in
   `appspaces_control.break_glass_audit`, and each ticket behind it, using the query in the runbook ("Owner review"). The
   review is logged in the plan with the date, reviewer and outcome.
-- **Approver role (reserved name, not created):** `appuser_approver`. It is the role an option (ii) approval step would
+- **Approver role (reserved name, not created):** `approle_approver`. It is the role an option (ii) approval step would
   use. No migration creates it, and no code reads it. Creating it is part of the decision to move to option (ii).
 - **Reopen trigger:** a second client goes live, or an auditor requires segregation of duties. At that point option (ii)
   becomes necessary and is a new decision.

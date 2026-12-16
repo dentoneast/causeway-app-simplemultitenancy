@@ -1,4 +1,4 @@
--- Grants the job identity `appspace_jobrunner` the one permission its only job needs.
+-- Grants the job identity `appuser_jobrunner` the one permission its only job needs.
 --
 -- SampleJob (quartz/job) runs SimpleObjects.listAll inside an appspace. Nothing else is granted.
 -- Any further permission for a new job must be added in a new migration, one row at a time.
@@ -13,9 +13,9 @@ DECLARE
     v_new bigint;
     v_role bigint;
 BEGIN
-    SELECT id INTO v_role FROM causewayextsecman.applicationrole WHERE name = 'appspace_jobrunner';
+    SELECT id INTO v_role FROM causewayextsecman.applicationrole WHERE name = 'approle_jobrunner';
     IF v_role IS NULL THEN
-        RAISE EXCEPTION 'role appspace_jobrunner missing; V2026.12.12.11.05 must run first';
+        RAISE EXCEPTION 'role approle_jobrunner missing; V2026.12.12.11.05 must run first';
     END IF;
 
     IF NOT EXISTS (
