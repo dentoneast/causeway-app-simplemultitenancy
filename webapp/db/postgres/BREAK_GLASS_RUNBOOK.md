@@ -35,7 +35,8 @@ bypassing the audit table. Each use must:
 - Migrations `V2026.12.09.10.00` and `V2026.12.09.10.05` are applied. Check with `04-verify.sql`: the audit triggers
   exist, the migrator has no UPDATE, DELETE or TRUNCATE on the audit table, and the policies are listed.
 - psql 15 or later on the bastion (the script uses `\if`).
-- An approved incident or ticket reference.
+- An incident or ticket reference. This is not a second-person approval. There is no approval step in the pilot (see
+  the plan, "Break-glass (open item 7)", decision of 16 Dec 2026).
 - The migrator credentials, taken from the vault for this incident. Do not use the runtime credentials.
 
 ## Procedure
@@ -100,6 +101,24 @@ Within five working days, a second person who was not part of the fix reviews:
 - Whether the fix was the smallest one, and whether a permanent fix is needed in the application.
 
 Record the review date, reviewer and outcome in the plan's revision log.
+
+## Ownership and owner review (decision 16 Dec 2026)
+
+- **Owner:** NOT YET NAMED. The pilot accepts the single-DBA route as a standing risk only once a named owner is recorded
+  in the plan.
+- **Cadence (proposed):** monthly. The owner runs the query below as the migrator and reviews each row against its ticket.
+  Record the review date, reviewer and outcome in the plan.
+- **Approval:** none in the pilot (option B). `appuser_approver` is a reserved role name for a future option (ii). It is
+  not created.
+
+```sql
+SELECT occurred_at, operator, outcome, rows_affected, statement_or_ticket
+FROM appspaces_control.break_glass_audit
+WHERE action = 'BREAK_GLASS_SQL' AND occurred_at >= now() - interval '1 month'
+ORDER BY occurred_at;
+```
+
+Any row without a matching ticket, or with an operator who is not a named DBA, is escalated the same day.
 
 ## Known limits
 

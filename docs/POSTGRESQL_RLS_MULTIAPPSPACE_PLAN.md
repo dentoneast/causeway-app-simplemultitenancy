@@ -262,7 +262,7 @@ An **appspace slug** is the URL-safe, unique name for an appspace (used as a sub
   (committed `91352c7`) was run against the dev database `simplemultitenancy` as `appuser_runtime` (via `SET ROLE`). All
   9 checks pass; the transaction is rolled back, and no test rows remain. (b) The GraphQL non-member denial was re-run live
   on port 38080 (`graphql-denial-test.sh`, 11 of 11). Members get data; non-members get 403 with no data; no bearer gets 401.
-  Appspace roles are deferred for the pilot (step 7, 16 Dec 2026). The sudo and perspective bypass is kept as Causeway behaviour and controlled by provisioning (16 Dec 2026). Still open: `external_subject`, and the break-glass approval workflow.
+  Appspace roles are deferred for the pilot (step 7, 16 Dec 2026). The sudo and perspective bypass is kept as Causeway behaviour and controlled by provisioning (16 Dec 2026). Break-glass approval: decided 16 Dec 2026 as accepted risk with a named owner and review cadence (option B; see "Break-glass (open item 7)"). Still open: `external_subject` (deferred), and the named owner, which is not yet filled in.
 
 ## Outcome of this phase
 
@@ -1439,7 +1439,7 @@ a decision was made to postpone; **Open build work** means it is not decided, on
 |---|---|---|---|---|---|
 | Appspace roles (identity section step 7) | Phase 4B | 12 Dec 2026 | Phase 4B step 5 result | Pilot uses Secman authorities plus membership only | A role model is needed per appspace |
 | `external_subject` column and IdP mapping (open item 2) | Phase 4B | 12 Dec 2026 | Open item 2 | Needed only when an external IdP is adopted | An external IdP is adopted |
-| Break-glass approval workflow (option ii) | Phase 4B | 8 Dec 2026 | Break-glass decision (open item 7) | No approval workflow in the pilot; standing risk | A real incident needs emergency access |
+| Break-glass approval workflow (option ii) | Phase 4B | 8 Dec 2026; accepted risk 16 Dec 2026 | Break-glass decision (open item 7) | Option B: no approval step in the pilot. Accepted risk with a named owner and a logged review cadence | A second client goes live, or an auditor requires segregation of duties (then option ii, with approver role `appuser_approver`) |
 | EclipseLink shared-cache isolation test (step 1) | Phase 5 pre-work | 11 Dec 2026 | User decision | Reads may cross appspaces through the cache until the test runs | Phase 5 work resumes |
 | Jib push to `docker.io` | Platform/other | 9 Dec 2026 | User decision | The Jib build is local only | A registry push is needed |
 | SQL Server break-glass TRUNCATE trigger and role split | Platform/other | 9 Dec 2026 | User decision | Not covered by the PostgreSQL-only break-glass runbook | The `SQLSERVER` profile is brought into scope |
@@ -1497,6 +1497,20 @@ Admin UI rule in section C, an operator cannot act inside an appspace without me
 
 **Decision (8 Dec 2026): option (i).** The pilot has no approval workflow, and an emergency path with no approval is a
 standing risk. Option (ii) can be added later as a new decision if a real incident needs it.
+
+**Decision (16 Dec 2026): option B, accepted risk.** The pilot keeps option (i): no approval step. The single-DBA route
+is accepted as a standing risk, on these conditions:
+- **Named owner:** NOT YET NAMED. The owner is responsible for the review cadence below and for this acceptance. The pilot
+  is not signed off until a named person is recorded here.
+- **Review cadence (proposed, 16 Dec 2026):** monthly. The owner reviews every `BREAK_GLASS_SQL` row in
+  `appspaces_control.break_glass_audit`, and each ticket behind it, using the query in the runbook ("Owner review"). The
+  review is logged in the plan with the date, reviewer and outcome.
+- **Approver role (reserved name, not created):** `appuser_approver`. It is the role an option (ii) approval step would
+  use. No migration creates it, and no code reads it. Creating it is part of the decision to move to option (ii).
+- **Reopen trigger:** a second client goes live, or an auditor requires segregation of duties. At that point option (ii)
+  becomes necessary and is a new decision.
+- **Scope unchanged:** the controls above (gated migrator policy, audit table, runbook limits) still apply. This decision
+  does not widen break-glass use.
 
 **Required controls for the emergency DBA route:**
 - Run as the migrator role, with a written reason, the appspace UUID and slug, and the ticket or incident reference.

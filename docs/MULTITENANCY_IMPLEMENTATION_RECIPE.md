@@ -14,7 +14,8 @@ its status as of the last update.
 **Pilot scope.** "Done for the pilot" means a step works within the pilot limits: one webapp with local Secman users,
 a bearer-token API for clients, the Admin UI only under the `ADMIN_UI` profile, and psql scripts for admin writes.
 Deferred beyond the pilot: external OIDC identities (`external_subject`), appspace roles, an approval workflow for
-break-glass access, and automated RLS isolation tests. The definition is also in the plan
+break-glass access (accepted as a standing risk on 16 Dec 2026, with a named owner still to be recorded; see section 4),
+and automated RLS isolation tests. The definition is also in the plan
 (Phase 4B). It does not mean production-ready.
 
 Status terms: **Done** (built and verified), **Done for tested paths** (built, verified on some paths only),
@@ -219,7 +220,11 @@ Status: partial. The plan records the checks; the live checks are listed in sect
 - Break-glass: `webapp/db/postgres/BREAK_GLASS_RUNBOOK.md` and `break-glass-fix.sql` (`6beb7d9`, `b5c93b0`). The
   break-glass audit table is `V2026.12.09.10.00__create_table_break_glass_audit.sql`. Use only under the runbook; it is
   not a normal runtime path.
-- Membership and access audit: `V2026.12.11.10.00__create_membership_and_access_audit.sql`, and
+- Break-glass approval (decided 16 Dec 2026, option B): no approval step in the pilot. The single-DBA route is accepted as
+  a standing risk. Conditions: a named owner (NOT YET NAMED; required before pilot sign-off), a monthly owner review of
+  `appspaces_control.break_glass_audit` (proposed cadence, query in the runbook, "Ownership and owner review"), and the
+  reopen trigger (a second client goes live, or an auditor requires segregation of duties). The reserved approver role
+  name for that case is `appuser_approver`; it is not created. Plan: "Break-glass (open item 7)".- Membership and access audit: `V2026.12.11.10.00__create_membership_and_access_audit.sql`, and
   `webapp/db/postgres/membership-grant.sql`. Table `appspaces_control.access_audit` records GRANTED and REFUSED rows.
 - Sequence access for the runtime role: `V2026.12.09.10.10__grant_public_sequence_runtime.sql`.
 
