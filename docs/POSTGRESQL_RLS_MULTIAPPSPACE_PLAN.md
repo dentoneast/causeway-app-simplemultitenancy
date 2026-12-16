@@ -1552,8 +1552,9 @@ The migrator policy covers `simple.simpleobject` only. The runbook and this sect
 - Bridge trust boundary (8 Dec 2026): reviewed `BearerAuthenticator`, `BearerTokenAuthenticationStrategy`,
   `BearerTokenFilter` and `BearerAuthenticationRequest`. The request record is package-private and only the strategy
   constructs it. The filter attribute `auth.verifiedUser` is set server-side and cannot be set by a client. Roles are
-  empty, so a bridged user gets no roles from the bridge. Accepted for the pilot. Condition: `PilotTokenVerifier` (a static
-  token table, `spike-token-secman-admin`) must be replaced by real token verification before any deployment.
+  empty, so a bridged user gets no roles from the bridge. Accepted for the pilot. Condition (met 9 Dec 2026): `PilotTokenVerifier`
+  (a static token table, `spike-token-secman-admin`) had to be replaced by real token verification before any deployment. It was
+  replaced by `BearerTokenVerifier` (JWKS, RS256); see the 9 Dec 2026 entry, step 3.
 - Causeway system schemas (8 Dec 2026, user decision): kept unchanged. No `appspace_id` and no RLS on
   `causewayExtSecman`, `causewayExtAuditTrail`, `causewayExtCommandLog`, `causewayExtExecutionLog`,
   `causewayExtExecutionOutbox` and `causewayExtSessionLog`. Intended exposure: internal admin UI, or very limited
