@@ -262,7 +262,7 @@ An **appspace slug** is the URL-safe, unique name for an appspace (used as a sub
   (committed `91352c7`) was run against the dev database `simplemultitenancy` as `appuser_runtime` (via `SET ROLE`). All
   9 checks pass; the transaction is rolled back, and no test rows remain. (b) The GraphQL non-member denial was re-run live
   on port 38080 (`graphql-denial-test.sh`, 11 of 11). Members get data; non-members get 403 with no data; no bearer gets 401.
-  Still open: appspace roles, the sudo and perspective bypass rule, `external_subject`, and the break-glass approval workflow.
+  Appspace roles are deferred for the pilot (step 7, 16 Dec 2026). Still open: the sudo and perspective bypass rule, `external_subject`, and the break-glass approval workflow.
 
 ## Outcome of this phase
 
@@ -1232,8 +1232,11 @@ below is decided yet. They build on phases 4 and 5.
    token. Each token is scoped to one appspace. Switching never happens implicitly from a URL or a header alone.
    The client discards the previous token's cached data.
 
-7. **Roles within an appspace.** Define a small set of appspace roles (for example `APPSPACE_ADMIN`,
-   `APPSPACE_MEMBER`, `APPSPACE_VIEWER`). Causeway's own role and permission model (`ApplicationRole`,
+7. **Roles within an appspace.** *Deferred for the pilot (16 Dec 2026). Membership is the only check for now.
+   `membership-grant.sql` accepts a `role` value (`APPSPACE_ADMIN`, `APPSPACE_MEMBER`, `APPSPACE_VIEWER`), but
+   nothing reads it: `func_check_access` returns only `is_member` and `appspace_status`, and
+   `AppspaceAuthorizor` checks membership only. Trigger to build: a client needs a UI or action split by role.*
+   The intended design: define the appspace roles above. Causeway's own role and permission model (`ApplicationRole`,
    `ApplicationPermission`) still decides what each action may do. The appspace role only decides which appspace
    the user can act in. Keep the two separate to avoid duplicating rules. Roles may be placed in the token claims
    if the client needs them for UI decisions, but the server always re-checks.
