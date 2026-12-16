@@ -1500,9 +1500,10 @@ standing risk. Option (ii) can be added later as a new decision if a real incide
 
 **Decision (16 Dec 2026): option B, accepted risk.** The pilot keeps option (i): no approval step. The single-DBA route
 is accepted as a standing risk, on these conditions:
-- **Named owner:** NOT YET NAMED. The owner is responsible for the review cadence below and for this acceptance. The pilot
-  is not signed off until a named person is recorded here.
-- **Review cadence (proposed, 16 Dec 2026):** monthly. The owner reviews every `BREAK_GLASS_SQL` row in
+- **Owner (decided 16 Dec 2026):** role `appuser_auditor` (chosen over `appuser_reviewer`). The owner is responsible for
+  the review cadence below and for this acceptance. The owner is a role name, so the pilot is not signed off until the
+  named person who holds this review is recorded here as well.
+- **Review cadence (decided 16 Dec 2026):** monthly. The owner reviews every `BREAK_GLASS_SQL` row in
   `appspaces_control.break_glass_audit`, and each ticket behind it, using the query in the runbook ("Owner review"). The
   review is logged in the plan with the date, reviewer and outcome.
 - **Approver role (reserved name, not created):** `appuser_approver`. It is the role an option (ii) approval step would
