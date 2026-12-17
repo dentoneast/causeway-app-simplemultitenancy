@@ -202,7 +202,7 @@ The prerequisites to try this out are a SQL Server database running on `localhos
 == Docker / PostgreSQL
 
 The app can also be run as a docker-compose stack, consisting of the app and a PostgreSQL 17 database.
-The database schema is created by the Flyway migrations in `webapp/src/main/resources/db/migration/POSTGRESQL`.
+The database schema is created by the Flyway migrations in `webapp/src/main/resources/db/migration/POSTGRESQL`, together with the shared `appspaces_control` migrations in `indeftly-appspace-core/src/main/resources/db/appspace/POSTGRESQL` (both locations are set in `spring.flyway.locations`).
 
 From the `webapp` directory:
 

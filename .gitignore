@@ -48,5 +48,6 @@ create-db-schema.sql
 
 test.http
 node_modules
-# Generated provisioning output for appspaces (webapp/db/postgres/appspace-generate.sh)
+# Generated provisioning output. The generator (indeftly-appspace-core/db/postgres/appspace-generate.sh) writes to its
+# own db/postgres/generated/, which is git-ignored there. This rule covers output written with --out into this repo.
 webapp/db/postgres/generated/
