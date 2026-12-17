@@ -104,8 +104,8 @@ Record the review date, reviewer and outcome in the plan's revision log.
 
 ## Ownership and owner review (decision 16 Dec 2026)
 
-- **Owner:** login `appuser_auditor`, a member of group role `approle_auditor`. The owner reviews the audit log. The pilot accepts the single-DBA route as a standing
-  risk only once the named person who uses this login is recorded in the plan.
+- **Owner:** login `appuser_auditor`, a member of group role `approle_auditor`. The owner reviews the audit log. The owner is a role to be filled when needed (17 Dec 2026).
+  The named person who uses this login must be recorded in the plan before production go-live.
 - **Cadence:** monthly. The owner runs the query below as the migrator and reviews each row against its ticket.
   Record the review date, reviewer and outcome in the plan.
 - **Approval:** none in the pilot (option B). `approle_approver` is a reserved role name for a future option (ii). It is

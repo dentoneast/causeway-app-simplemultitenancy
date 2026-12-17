@@ -28,6 +28,7 @@ An **appspace slug** is the URL-safe, unique name for an appspace (used as a sub
 
 ## Revision log
 
+- Open items re-verified against `indeftly-appspace` (17 Dec 2026). Still open: break-glass named owner (no name in either repo), `external_subject` (the code comment says it is added only with an external IdP), membership query cost (not measured), sudo bypass enforcement, cookie `Secure` default, cookie-path grace and expiry, bridge trust-boundary test, and the RLS script in CI (no `.github` workflow in either repo). Corrected the bridge row, which wrongly said there was no behavioural test.
 - 4B status and open items checked against code (17 Dec 2026). The bridge class is `CausewayBearerAuthenticator` and its
   test `CausewayBearerAuthenticator_Test` is in `indeftly-appspace-causeway-core`, not this repo. Added open rows for the
   break-glass named owner, bridge behavioural test, membership query cost, sudo bypass enforcement, cookie `Secure` flag,
@@ -1462,8 +1463,8 @@ a decision was made to postpone; **Open build work** means it is not decided, on
 | Plan step 6 (Jib build) | Done, push deferred | The build is local. The push is listed above. |
 | Plan step 7 (`rename-verify` stack) | Done | The `rename-verify` stack is absent. |
 | Expiry and grace check in Admin UI selection | Done, 16 Dec 2026 | `AdminAppspaceSelection` refuses `expired` past `valid_until` + `grace_days` and allows selection within grace. Unit tests: `AdminAppspaceSelection_Test` (11 pass). Live check not yet run. |
-| Break-glass named owner (4B open items) | Open | Login `appuser_auditor` is decided (16 Dec 2026). The named person who uses it is not recorded, so the pilot is not signed off. |
-| Bridge behavioural test (4B step 4) | Open build work | `bridgeIsNotVisibleOutsideThePackage` checks modifiers only. No test calls the bridge from outside the filter. Package review is the only control. |
+| Break-glass named owner (4B open items) | Open, gated on production | Login `appuser_auditor` is decided (16 Dec 2026). The owner is a role to be filled when needed, not a named person yet (17 Dec 2026). The named person must be recorded before production go-live. Not a blocker for the dev/pilot build. |
+| Bridge behavioural test (4B step 4) | Open build work | `CausewayBearerAuthenticator_Test` has six behavioural tests (exact match, unlocked and locked users, unknown subject, null name, bearer-only). Open: the trust boundary is checked by `bridgeIsNotVisibleOutsideThePackage`, which checks modifiers only. No test calls the bridge from outside the package or through the filter. Package review is the only control. |
 | Membership query cost (4B step 5) | Open build work | One membership query per visible or usable check. Not measured. |
 | Sudo and perspective bypass enforcement (4B step 5) | Open build work | Causeway allows `causeway.sudo` and perspective members without the authorizor. `check-sudo-perspective.sql` detects a bad grant, is run by hand, and does not prevent one. |
 | Cookie `Secure` flag (4B step 6) | Open, deployment requirement | `DOMAINAPP_COOKIE_SECURE` defaults to `false`. Any HTTPS deployment must set it to `true`. |
@@ -1517,8 +1518,8 @@ standing risk. Option (ii) can be added later as a new decision if a real incide
 **Decision (16 Dec 2026): option B, accepted risk.** The pilot keeps option (i): no approval step. The single-DBA route
 is accepted as a standing risk, on these conditions:
 - **Owner (decided 16 Dec 2026):** login `appuser_auditor`, a member of group role `approle_auditor` (chosen over `appuser_reviewer`). The owner is responsible for
-  the review cadence below and for this acceptance. The owner is a login name, so the pilot is not signed off until the
-  named person who uses this login is recorded here as well.
+  the review cadence below and for this acceptance. The owner is a role to be filled when needed (17 Dec 2026). The
+  named person who uses this login must be recorded here before production go-live. Dev and pilot use may proceed without it.
 - **Review cadence (decided 16 Dec 2026):** monthly. The owner reviews every `BREAK_GLASS_SQL` row in
   `appspaces_control.break_glass_audit`, and each ticket behind it, using the query in the runbook ("Owner review"). The
   review is logged in the plan with the date, reviewer and outcome.
