@@ -73,7 +73,7 @@ Each phase lists the files, the verification, and the commit where it was done. 
 
 - Files: Flyway `V2026.12.05.10.00__create_table_appspace_registry.sql`,
   `V2026.12.06.10.00__add_storage_kind_appspace_registry.sql`,
-  `V2026.12.06.10.05__move_appspace_registry_to_appspaces_control.sql`; `webapp/db/postgres/appspace-provision.sql`.
+  `V2026.12.06.10.05__move_appspace_registry_to_appspaces_control.sql`; `indeftly/indeftly-appspace/indeftly-appspace-core/db/postgres/appspace-provision.sql`.
 - Registry columns: `appspace_id` (UUID), display name, URL-safe unique `slug` (a `CHECK` rejects uppercase, spaces and
   a leading hyphen), status (`ACTIVE`, `SUSPENDED`, `ARCHIVED`), and `storage_kind`.
 - The registry lives in `appspaces_control`. The runtime role may only `EXECUTE` `func_check_access` and `func_resolve_appspace`.
@@ -151,7 +151,7 @@ Status per step (from the plan, 12 Dec 2026 table; reproduced here as of 11 Dec 
 | 2 Identity mapping | Done for the pilot | Exact, case-sensitive match of the token `sub` to the unique Secman `username`; locked and unknown users refused. `BearerAuthenticator_Test`. No `external_subject` (deferred until an external IdP) |
 | 3 Token filter | Done for the pilot | RS256/JWKS, `iss`, `aud`, `exp`, `sub`, `appspace_id` verified. Deny by default: unlisted paths return 404 and are audited. No membership version claim (decision 9: per-request lookup). `BearerTokenFilter_Test` |
 | 4 Causeway bridge | Done for the pilot | The filter binds the verified appspace with the identity and clears it in `finally`. Causeway's interaction filter owns the interaction. `BearerAuthenticator` is package-private (`bridgeIsNotVisibleOutsideThePackage`). No async code; `SampleJob` is outside the bridge. Live re-run 15 Dec 2026 (split build): bearer and cookie 16/16 |
-| 5 Appspace-aware Authorizor | Done for the pilot | `AppspaceAuthorizor`, selected by the `AuthorizorChooser` in `AppspaceAuthorizorConfig`: Secman's answer AND membership in the bound appspace. Unbound work (Quartz job, Admin UI) is decided by Secman alone. Appspace roles deferred for the pilot (trigger: a client needs a UI or action split by role). Sudo role and perspective members bypass it (Causeway behaviour, kept); provisioning control `webapp/db/postgres/check-sudo-perspective.sql` (16 Dec 2026, 0 rows on dev). `AppspaceAuthorizor_Test` |
+| 5 Appspace-aware Authorizor | Done for the pilot | `AppspaceAuthorizor`, selected by the `AuthorizorChooser` in `AppspaceAuthorizorConfig`: Secman's answer AND membership in the bound appspace. Unbound work (Quartz job, Admin UI) is decided by Secman alone. Appspace roles deferred for the pilot (trigger: a client needs a UI or action split by role). Sudo role and perspective members bypass it (Causeway behaviour, kept); provisioning control `indeftly/indeftly-appspace/indeftly-appspace-causeway-core/db/postgres/check-sudo-perspective.sql` (16 Dec 2026, 0 rows on dev). `AppspaceAuthorizor_Test` |
 | 6 Close other paths | Done for the pilot (14 Dec 2026) | Basic is 401 (also with the correct password). Wicket is 404 without `ADMIN_UI`. A session cookie alone gets 401 on `/restful`, `/graphql` and `/custom`. Admin UI cookies are `SameSite=Strict` and `HttpOnly`; `Secure` is set by `DOMAINAPP_COOKIE_SECURE=true` (required for HTTPS). A valid bearer with a cookie uses the bearer identity and ignores the cookie: 16/16 on `/custom`, `/graphql` and `/restful` on both apps. Session fixation is refused (ID regenerated at login). Idle expiry checked at 60 s on a test app, and at the default 15 minutes on 15 Dec 2026 (960 s idle, redirect to sign-in). `server.servlet.session.timeout=15m` is set in code (design B4). Evidence: `indeftly-appspace/indeftly-appspace-core/docs/test-evidence/2026-12-14-session-and-client-api/`. |
 | 7 Connection and RLS | Done for tested paths | A-then-B on `/custom`, `/graphql` (11 Dec) and `/restful` `listAll` (12 Dec) |
 | 8 Tests | Done for the pilot (14 Dec 2026) | Automated (webapp suite 109 pass): cookie-only 401; Basic with a session cookie 401; the bridge returns no identity for refused requests; a membership removed mid-session is refused on the next request; one audit row per outcome on client paths (`BearerTokenFilter_Test`, 5 new tests). Live (14 Dec): bearer plus cookie 16/16 per app; cookie reuse across appspaces 11/11 per app; fixation; idle expiry at 60 s. Gap: cross-appspace isolation through the full stack with Postgres RLS is checked live only. Scripts and output: `indeftly-appspace/indeftly-appspace-core/docs/test-evidence/2026-12-14-session-and-client-api/`. |
@@ -178,11 +178,12 @@ drop the driver from a plain `-Dspring.profiles.active=POSTGRESQL` build (`0ea20
 - `AppspaceAccessGate`: after `valid_until`, reads are granted for `grace_days` and writes are refused ("write refused
   in grace period"). Past the grace period, requests are refused ("expired"). `PENDING` is refused ("not yet
   provisioned"). The method is passed from `BearerTokenFilter`. Unit tests: `AppspaceAccessGate_Test` (17 pass).
-- Provisioning: `webapp/db/postgres/appspace-generate.sh` writes SQL, instructions and a manifest for one appspace to
+- Provisioning: `indeftly/indeftly-appspace/indeftly-appspace-core/db/postgres/appspace-generate.sh` writes SQL, instructions and a manifest for one appspace to
   a git-ignored folder. Verified on a fresh database built from all 14 migrations (generated registry, membership,
   verify, activation, and expiry with grace).
-- Plan user limits are recorded and reported by a NOTICE. Enforcement is off by default (`enforce_limits=on`).
-  The record limit is not checked.
+- Plan user limits are enforced by default (`enforce_limits=on` in `membership-grant.sql`). The record limit is enforced
+  by a trigger on `simple.simpleobject`: the function is in `indeftly-appspace-core` (`V2026.12.17.10.00`), and the
+  triggers are in this app (`V2026.12.17.10.05`).
 
 ### Phase 5: EclipseLink hook and caching
 
@@ -225,7 +226,7 @@ Status: partial. The plan records the checks; the live checks are listed in sect
   `appspaces_control.break_glass_audit` (proposed cadence, query in the runbook, "Ownership and owner review"), and the
   reopen trigger (a second client goes live, or an auditor requires segregation of duties). The reserved approver role
   name for that case is `approle_approver`; it is not created. Plan: "Break-glass (open item 7)".- Membership and access audit: `V2026.12.11.10.00__create_membership_and_access_audit.sql`, and
-  `webapp/db/postgres/membership-grant.sql`. Table `appspaces_control.access_audit` records GRANTED and REFUSED rows.
+  `indeftly/indeftly-appspace/indeftly-appspace-core/db/postgres/membership-grant.sql`. Table `appspaces_control.access_audit` records GRANTED and REFUSED rows.
 - Sequence access for the runtime role: `V2026.12.09.10.10__grant_public_sequence_runtime.sql`.
 
 ## 5. Verification checklist
@@ -280,7 +281,7 @@ To apply this recipe to another Causeway multi-module application:
 - Appspace roles (identity section, step 7) are not built, so step 5 checks membership only. When no appspace is
   bound (Quartz `SampleJob`, Admin UI), Secman alone decides; refusing unbound work would stop the job. The sudo role
   and perspective members bypass the authorizor (Causeway behaviour). Client users must not hold the sudo role or a
-  perspective role; `webapp/db/postgres/check-sudo-perspective.sql` is the provisioning check (run by hand).
+  perspective role; `indeftly/indeftly-appspace/indeftly-appspace-causeway-core/db/postgres/check-sudo-perspective.sql` is the provisioning check (run by hand).
 - Token issuance (exchange endpoint) is not built; the pilot token stub was replaced by JWKS verification (`91d5047`).
 - `webapp/.env.example` does not list the `INDEFTLY_APPSPACE_AUTH_*` variables (not changed; documented in
   `docs/SECURITY_TOKEN_INFRASTRUCTURE.md`).

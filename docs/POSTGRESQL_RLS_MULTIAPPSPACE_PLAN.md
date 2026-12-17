@@ -273,6 +273,14 @@ An **appspace slug** is the URL-safe, unique name for an appspace (used as a sub
   9 checks pass; the transaction is rolled back, and no test rows remain. (b) The GraphQL non-member denial was re-run live
   on port 38080 (`graphql-denial-test.sh`, 11 of 11). Members get data; non-members get 403 with no data; no bearer gets 401.
   Appspace roles are deferred for the pilot (step 7, 16 Dec 2026). The sudo and perspective bypass is kept as Causeway behaviour and controlled by provisioning (16 Dec 2026). Break-glass approval: decided 16 Dec 2026 as accepted risk with a named owner and review cadence (option B; see "Break-glass (open item 7)"). Still open: `external_subject` (deferred), and the named owner, which is not yet filled in.
+- 17 Dec 2026: plan record limit enforced (Phase 4C). Migration `V2026.12.17.10.00__enforce_plan_record_limit.sql` adds the
+  per-appspace `max_records` trigger on `simple.simpleobject`, and `membership-grant.sql` now defaults `enforce_limits` to `on`.
+  Tested on a scratch `postgres:17` (not the dev database): all migrations applied in order, then `setup.sh grants`. Record
+  limit: 17 of 17 checks pass (refusal, multi-row refusal with rollback, unlimited plan, RLS with no context, limit read scoped
+  to the bound appspace, runtime denied on the plan table, and a two-session concurrency case where the advisory lock holds).
+  Membership limit: 4 of 4 cases (grant under limit, new user over limit refused, role change not counted,
+  `enforce_limits=off` NOTICE). Not run: a negative control for the lock (the concurrency case was not run with the lock removed),
+  and the record-limit cost at scale. The migration is not yet applied to the dev database; Flyway applies it at the next app start.
 
 ## Outcome of this phase
 
@@ -426,7 +434,7 @@ REVOKE ALL ON FUNCTION simple.func_resolve_appspace(text) FROM PUBLIC;
    after the table is created, and `GRANT EXECUTE ON FUNCTION simple.func_resolve_appspace(text) TO appuser_runtime`.
 
 8. Provisioning: creating, renaming, suspending or archiving an appspace is done by the migrator, not the runtime
-   role. For now this is a psql script (`webapp/db/postgres/appspace-provision.sql`, taking `slug`, `display_name`
+   role. For now this is a psql script (`indeftly/indeftly-appspace/indeftly-appspace-core/db/postgres/appspace-provision.sql`, taking `slug`, `display_name`
    and `description` as variables). A UI or admin API is a later decision.
 
 9. Foreign key: every appspace-scoped table in phase 3 references `simple.appspace_registry (appspace_id)` with
@@ -685,7 +693,7 @@ the local dev database only. Deferred beyond the pilot: external OIDC identities
    - Not covered by this step: appspace status and grace period (checked per request by `AppspaceAccessGate`); appspace
      roles (identity section, step 7, deferred); and the sudo role `causeway.sudo` and perspective members, which Causeway
      allows without calling any authorizor. This is kept as Causeway behaviour. Control: client users must not hold these
-     roles, checked by `webapp/db/postgres/check-sudo-perspective.sql` (16 Dec 2026; run by hand, read-only). It is a
+     roles, checked by `indeftly/indeftly-appspace/indeftly-appspace-causeway-core/db/postgres/check-sudo-perspective.sql` (16 Dec 2026; run by hand, read-only). It is a
      provisioning control, not enforced in code: it detects a bad grant but does not prevent one.
    - Cost: one membership query per visible or usable check. Not measured.
    - Tests: `AppspaceAuthorizor_Test` (11 pass: grant, refuse non-member, refuse unknown appspace, Secman refusal, unbound
@@ -1121,16 +1129,19 @@ plan-change script), `424eb9b` (db README and recipe), `05ae360` (verify templat
 
   Grace is `valid_until + grace_days` with `now` compared as an instant. `grace_days = 0` expires at `valid_until`.
 - **Where it applies**: the gate runs on bearer-protected paths only (`/restful`, `/graphql`, `/custom/`, `/api/`).
-- **Limits**: `membership-grant.sql` checks `max_users` for new memberships only. `enforce_limits` is `off` by default
-  (a NOTICE); `on` refuses the grant. `max_records` is not enforced.
-- **Generator**: `webapp/db/postgres/appspace-generate.sh` validates the slug, plan, grace, expiry and members, then
+- **Limits**: `membership-grant.sql` checks `max_users` for new memberships only. `enforce_limits` is `on` by default
+  (17 Dec 2026); `off` gives a NOTICE only. `max_records` is enforced in the database by migration
+  `V2026.12.17.10.00__enforce_plan_record_limit.sql` (BEFORE and AFTER statement triggers on `simple.simpleobject`, with an
+  advisory lock per appspace). A new tenant table needs the same two triggers.
+- **Generator**: `indeftly/indeftly-appspace/indeftly-appspace-core/db/postgres/appspace-generate.sh` validates the slug, plan, grace, expiry and members, then
   writes `01-registry.sql`, `02-memberships.sql`, `03-verify.sql`, `INSTRUCTIONS.md` and `manifest.json` (SHA-256 of
-  each file) to `webapp/db/postgres/generated/<slug>/`. That folder is git-ignored. The generator reads no secrets.
+  each file) to `indeftly/indeftly-appspace/indeftly-appspace-core/db/postgres/generated/<slug>/`. That folder is git-ignored. The generator reads no secrets.
   Activation is explicit (PENDING to ACTIVE, INSTRUCTIONS step 4).
 
 **Gaps (not built):**
 
-- Limits are off by default. `max_records` is not enforced anywhere.
+- `max_records` is enforced for `simple.simpleobject` only. The count runs on every insert statement, so cost grows with
+  the appspace's row count (not measured). Migrator writes are not counted.
 - Step 5 of Phase 4B (Authorizor) is done for the pilot (see the Phase 4B table, row 5). Not a gap.
 
 **Verification (12 Dec 2026):**
@@ -1180,7 +1191,7 @@ Current `docker-compose.yml` still uses the admin login for the app and does not
    pair becomes the migrator. Update `application-POSTGRESQL.properties` to match (see phase 5, item 6).
 4. Startup order: `init` runs on first start only. For an existing volume, run `docker compose exec postgres
    /db-scripts/setup.sh init` once, then `setup.sh grants` after each migrating deployment.
-5. Provisioning in Docker: run `appspace-provision.sql` through `docker compose exec postgres` with the migrator
+5. Provisioning in Docker: run `indeftly/indeftly-appspace/indeftly-appspace-core/db/postgres/appspace-provision.sql` through `docker compose exec postgres` with the migrator
    role. It is not run automatically.
 6. Docs: update `webapp/db/postgres/README.md` and the "Docker / PostgreSQL" section in `README.adoc`.
 
@@ -1552,7 +1563,7 @@ The migrator policy covers `simple.simpleobject` only. The runbook and this sect
 ### Earlier resolved items
 
 - 16 Dec 2026: sudo and perspective bypass (step 5) resolved by option 1: keep Causeway's behaviour and enforce the rule by
-  provisioning control. `webapp/db/postgres/check-sudo-perspective.sql` lists every Secman user holding `causeway.sudo` or a
+  provisioning control. `indeftly/indeftly-appspace/indeftly-appspace-causeway-core/db/postgres/check-sudo-perspective.sql` lists every Secman user holding `causeway.sudo` or a
   perspective role, with their membership count. It is read-only and run by hand. Run on the dev database on 16 Dec 2026:
   0 rows. The perspective match is a name match (`%perspective%`); Causeway's perspective membership source was not confirmed
   in code, so confirm the name before relying on an empty result. No code changed; the bypass is not removed.

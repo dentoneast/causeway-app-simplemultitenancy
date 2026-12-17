@@ -20,11 +20,22 @@ The scripts are idempotent and take passwords from the environment, so none are 
 | `03-grants.sql` | `simplemultitenancy` | Schemas, default privileges, runtime grants. Run before and after Flyway |
 | `04-verify.sql` | `simplemultitenancy` | Read-only check of roles, owners and privileges |
 | `setup.sh` | either | Runner for the above. Works on a standard server and in the Docker image |
-| `appspace-provision.sql` | `simplemultitenancy`, as the migrator | Registers a new appspace in `appspaces_control.appspace_registry`. Not run automatically |
+| `break-glass-fix.sql`, `BREAK_GLASS_RUNBOOK.md` | `simplemultitenancy`, as the migrator | Break-glass fix for `simple.simpleobject` (see the runbook) |
+
+## Shared appspace scripts (indeftly-appspace)
+
+The appspace control-plane scripts are shared, so they live in the `indeftly-appspace` projects, not here. Run them from there, with the migrator role:
+
+| Script | Location | Purpose |
+|---|---|---|
+| `appspace-provision.sql`, `appspace-plan-change.sql`, `membership-grant.sql`, `appspace-generate.sh`, `templates/` | `indeftly/indeftly-appspace/indeftly-appspace-core/db/postgres/` | Registry, plan, membership and per-appspace generator |
+| `check-sudo-perspective.sql` | `indeftly/indeftly-appspace/indeftly-appspace-causeway-core/db/postgres/` | Causeway Secman check (reads Secman tables) |
+
+Migrations for the `appspaces_control` schema are in `indeftly-appspace-core/src/main/resources/db/appspace/POSTGRESQL/`. This application applies them through `spring.flyway.locations`, together with its own `db/migration/POSTGRESQL`. Versions are unique across both folders. The attachment of the record limit to `simple.simpleobject` (`V2026.12.17.10.05`) and the Secman job identity stay in this application.
 
 ## Appspace registry
 
-The registry (`appspaces_control.appspace_registry`) lives in its own schema, `appspaces_control`, separate from the tenant tables in `simple`. It is created by Flyway migrations (`V2026.12.05.10.00` created it in `simple`, and `V2026.12.06.10.05` moves it), which also seeds the `default` appspace (`00000000-0000-0000-0000-000000000001`). An appspace here is the same idea as a tenant.
+The registry (`appspaces_control.appspace_registry`) lives in its own schema, `appspaces_control`, separate from the tenant tables in `simple`. It is created by this application's Flyway migrations (`V2026.12.05.10.00` created it in `simple`, and `V2026.12.06.10.05` moves it), which also seed the `default` appspace (`00000000-0000-0000-0000-000000000001`). An appspace here is the same idea as a tenant.
 
 - The runtime role cannot read the registry table. It has `USAGE` on `appspaces_control`. The application checks access with `appspaces_control.func_check_access(username, appspace_id)`, which returns membership, status, `valid_until` and `grace_days`. `appspaces_control.func_resolve_appspace(slug)` resolves a slug to the appspace UUID, status, plan and expiry, and is used by verification.
 - `03-grants.sql` revokes the default table grants on the registry, so the runtime role has no access to it. Re-run `grants` after each migration.
@@ -33,7 +44,7 @@ The registry (`appspaces_control.appspace_registry`) lives in its own schema, `a
 ```bash
 PGPASSWORD="$PG_MIGRATOR_PASSWORD" psql -X -h localhost -U appuser_migrator -d simplemultitenancy \
   -v slug=acme -v display_name='Acme Ltd' -v description='Acme workspace' \
-  -f appspace-provision.sql
+  -f indeftly/indeftly-appspace/indeftly-appspace-core/db/postgres/appspace-provision.sql
 ```
 
 Slug rules: lowercase letters, digits and hyphens, 1 to 63 characters, no leading or trailing hyphen.
@@ -104,7 +115,7 @@ docker exec -e PG_MIGRATOR_PASSWORD='<migrator password>' \
 `membership-grant.sql` refuses a user with no Secman account. Provision the account first, then grant membership:
 
 ```bash
-psql -v username=alice -v slug=acme -v role=APPSPACE_ADMIN -f membership-grant.sql
+psql -v username=alice -v slug=acme -v role=APPSPACE_ADMIN -f indeftly/indeftly-appspace/indeftly-appspace-core/db/postgres/membership-grant.sql
 ```
 
 Membership alone is not enough for GraphQL. Causeway authorization also needs the user's Secman roles, otherwise `listAll` is hidden and the GraphQL call fails with `DataFetchingException` (`Not authorized to view`). Grant the roles in `causewayextsecman.applicationuserroles`. For a test user, use the same roles as the admin test user: `simple-superuser` and `causeway-ext-secman-user`. These are dev test data, not a production process. Role ids differ per database; look them up by name.
@@ -114,12 +125,13 @@ Membership alone is not enough for GraphQL. Causeway authorization also needs th
 Migration `V2026.12.12.10.00` adds `appspaces_control.appspace_plan` (plan codes and optional user and record limits) and, on the registry, `plan_code`, `valid_until` and `grace_days`.
 
 - After `valid_until` the appspace is still readable for `grace_days`. Writes are refused in that period (bearer-protected paths only). After the grace period every request is refused.
-- Plan user limits are recorded but not enforced by default. `membership-grant.sql` prints a NOTICE; pass `-v enforce_limits=on` to refuse. The record limit is not checked yet.
-- `appspace-plan-change.sql` changes plan, expiry, grace or status of an existing appspace. Only the variables you pass are changed.
+- Plan user limits are enforced by default. `membership-grant.sql` refuses a grant over `max_users`; pass `-v enforce_limits=off` only to report it as a NOTICE. The record limit (`max_records`) is enforced by the database: the function is in `indeftly-appspace-core` (`V2026.12.17.10.00`), and this application attaches it to `simple.simpleobject` (`V2026.12.17.10.05`). Any new tenant table needs the same two triggers.
+- `appspace-plan-change.sql` (in `indeftly-appspace-core/db/postgres/`) changes plan, expiry, grace or status of an existing appspace. Only the variables you pass are changed.
 
-Provision an appspace with the generator. It writes SQL and instructions to `webapp/db/postgres/generated/<slug>/` (git-ignored). Nothing is run automatically, and no passwords or `.env` values are read:
+Provision an appspace with the generator in `indeftly-appspace-core/db/postgres/`. It writes SQL and instructions to `indeftly/indeftly-appspace/indeftly-appspace-core/db/postgres/generated/<slug>/` (git-ignored there). Nothing is run automatically, and no passwords or `.env` values are read:
 
 ```bash
+cd indeftly/indeftly-appspace/indeftly-appspace-core/db/postgres
 ./appspace-generate.sh --slug acme --display-name 'Acme Ltd' --plan STANDARD \
     --grace-days 14 --valid-until 2027-06-30T23:59:59Z \
     --member alice:APPSPACE_ADMIN --member bob

@@ -128,7 +128,7 @@ Not covered by this check:
 - Appspace roles. They are not built and have no schema column, so only membership is checked.
 - Appspace status and grace period. The gate checks these per request.
 - The `causeway.sudo` role and perspective members. Causeway lets them through without calling any authorizor. This is kept
-  as Causeway behaviour. Client users must not hold these roles. The control is provisioning: `webapp/db/postgres/check-sudo-perspective.sql`
+  as Causeway behaviour. Client users must not hold these roles. The control is provisioning: `indeftly/indeftly-appspace/indeftly-appspace-causeway-core/db/postgres/check-sudo-perspective.sql`
   (run by hand, read-only, 16 Dec 2026) lists every holder with their membership count. It is not enforced in code.
 
 A failed membership read propagates, so the member is not granted.
@@ -224,7 +224,7 @@ Test checklist for a new JWKS source:
 3. Add the user to the appspace in `appspaces_control.appspace_membership`. Role values are `APPSPACE_MEMBER` or `APPSPACE_ADMIN`.
 4. Check that the appspace is `ACTIVE`.
 
-The script `webapp/db/postgres/membership-grant.sql` covers steps 3 and 4. Steps 1 and 2 are not in that script. See `webapp/db/postgres/README.md`.
+The script `indeftly/indeftly-appspace/indeftly-appspace-core/db/postgres/membership-grant.sql` covers steps 3 and 4. Steps 1 and 2 are not in that script. See `webapp/db/postgres/README.md`.
 
 ### Revoke access
 
@@ -326,7 +326,7 @@ Scripts and saved outputs: `indeftly-appspace/indeftly-appspace-core/docs/test-e
 
 - The identity source (IdP) is not chosen. Token issuance is not part of this app.
 - Appspace roles do not exist, so the per-action check (Phase 4B step 5) uses membership only. Unbound internal work
-  (`SampleJob`, Admin UI) is decided by Secman alone. The sudo role bypasses the check (Causeway behaviour, kept; controlled by provisioning via `webapp/db/postgres/check-sudo-perspective.sql`).
+  (`SampleJob`, Admin UI) is decided by Secman alone. The sudo role bypasses the check (Causeway behaviour, kept; controlled by provisioning via `indeftly/indeftly-appspace/indeftly-appspace-causeway-core/db/postgres/check-sudo-perspective.sql`).
   The per-action check has not been exercised live on a second appspace.
 - `external_subject` (IdP mapping) is not built. The pilot maps by `username` only.
 - Cross-appspace isolation through the full stack (Postgres RLS with the API) is checked live only (11, 12 and 14 Dec 2026). The automated tests cover the filter and the authorizor, not the database. No automated integration test exists for this yet.
