@@ -328,7 +328,7 @@ The migrator is the table owner. Owners bypass RLS unless `FORCE ROW LEVEL SECUR
 
 ## Phases
 
-### Phase 1: roles and database (done)
+### Phase 1: roles and database (DONE)
 
 - [x] `01-roles.sql`: create or reset the migrator and runtime roles.
 - [x] `02-database.sql`: create `simplemultitenancy`, owned by the migrator.
@@ -340,7 +340,7 @@ The migrator is the table owner. Owners bypass RLS unless `FORCE ROW LEVEL SECUR
 
 Run order: `init` before Flyway, `grants` after Flyway (needed for `public.sequence` and for existing objects).
 
-### Phase 2: appspace registry (done)
+### Phase 2: appspace registry (DONE)
 
 The registry is the directory of appspaces. It holds the UUID, display name, description and slug for each
 appspace. It is not itself an appspace-scoped table, so it is not covered by the RLS policy in phase 3.
@@ -440,7 +440,7 @@ REVOKE ALL ON FUNCTION simple.func_resolve_appspace(text) FROM PUBLIC;
 9. Foreign key: every appspace-scoped table in phase 3 references `simple.appspace_registry (appspace_id)` with
    `ON DELETE RESTRICT`. This means no row can point at an unknown appspace.
 
-### Phase 3: schema and RLS (Flyway migration) (done)
+### Phase 3: schema and RLS (Flyway migration) (DONE)
 
 Migration `V2026.12.05.10.05__add_appspace_rls_simple_SimpleObject.sql` in `db/migration/POSTGRESQL/`, run as the
 migrator after the phase 2 migration. The steps run in this order: the backfill must happen before `FORCE`, because
@@ -493,7 +493,7 @@ Notes:
   `app.current_appspace` themselves or run with a documented bypass.
 - The `flyway_schema_history` table is never granted to the runtime role.
 
-### Phase 4: appspace source (done: decision recorded)
+### Phase 4: appspace source (DONE: decision recorded)
 
 Status: the scoped access token is adopted as the appspace source. The path option is kept for multi-appspace views.
 The header option is rejected. Implementation belongs to the identity section and phase 5. The 4B decisions below
@@ -551,7 +551,7 @@ Trade-offs to settle before implementation:
 - Membership is checked per request, or cached by a membership version claim. Per-request lookup is simpler and
   fine at modest scale.
 
-### Phase 4B: Causeway integration (done for the pilot scope; not complete, see status below)
+### Phase 4B: Causeway integration (DONE for the pilot scope; not complete, see status below)
 
 Causeway 3.6 (checked against the local artifacts) has an `Authenticator` and `Authorizor` SPI in
 `causeway-core-security`. The webapp excludes `causeway-security-spring` and Shiro, and authenticates users from the
@@ -1103,7 +1103,7 @@ appspace (UUID and slug), the client address, the result and the time.
    rows are not visible; a selection, a refusal and a provisioning action each write an audit row; the admin routes
    return 404 with the `ADMIN_UI` profile absent.
 
-### Phase 4C: appspace entitlements (implemented; gaps listed)
+### Phase 4C: appspace entitlements (DONE; gaps listed)
 
 Plans, expiry and grace, so an appspace can be limited or billed by plan. Enforcement is in the bind path, decided in
 application code (`AppspaceAccessGate`). Commits: `443ef6b` (migration, gate, filter, tests), `0933c62` (generator and
@@ -1157,7 +1157,19 @@ plan-change script), `424eb9b` (db README and recipe), `05ae360` (verify templat
 - `enforce_limits` on scratch, in a rolled-back transaction: `off` gave the NOTICE and the grant; `on` raised
   `plan user limit reached`.
 
-### Phase 5: EclipseLink hook and caching
+### Phase 5: EclipseLink hook and caching — DONE (17 Dec 2026, item 4 deferred by decision)
+
+**Status (17 Dec 2026): all items resolved.**
+- Items 1, 2, 5, 6: built.
+- Item 3: `AppspaceSessionListener_Test` covers the acquire path with no verified token (default appspace) and the reset
+  on release, with mocked JDBC (21 tests pass). Live check on the scratch Postgres (`mt_scratch_5c`, probe schema dropped
+  afterwards), as `appuser_runtime` with RLS enforced: a session-scoped `set_config(..., false)` in autocommit gave 2 rows
+  for appspace A; the value persisted across autocommit statements; after reset the read gave 0 rows; an insert with the
+  reset value was refused by `WITH CHECK`. So reads outside a transaction are covered by the session-scoped setting.
+- Item 4: decided not to apply `@Multitenant` for now. `appspace_id` is set by column default from `app.current_appspace`
+  (migration `V2026.12.17.10.10`), with `NOT NULL` and `WITH CHECK` as the enforced guards. `@Multitenant` would make
+  EclipseLink write `appspace_id` from Java again and would duplicate the RLS check. Revisit if a second defence layer
+  for JPQL reads is required.
 
 1. Add `AppspaceRlsSessionListener extends SessionEventAdapter`. Override `postBeginTransaction` and run
    `SELECT set_config('app.current_appspace', ?, true)` with the resolved appspace, or an empty string when none.
