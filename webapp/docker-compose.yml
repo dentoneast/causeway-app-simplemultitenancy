@@ -43,7 +43,8 @@ services:
       postgres:
         condition: service_healthy
     environment:
-      SPRING_PROFILES_ACTIVE: POSTGRESQL
+      # Add ADMIN_UI to enable /wicket (internal operators only), e.g. POSTGRESQL,ADMIN_UI
+      SPRING_PROFILES_ACTIVE: ${SPRING_PROFILES_ACTIVE:-POSTGRESQL}
       POSTGRES_HOST: postgres
       POSTGRES_PORT: 5432
       # Runtime login (RLS applies, owns nothing). Flyway uses the migrator login below.
