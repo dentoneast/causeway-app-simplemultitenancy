@@ -327,7 +327,7 @@ The migrator is the table owner. Owners bypass RLS unless `FORCE ROW LEVEL SECUR
 
 ## Phases
 
-### Phase 1: roles and database (DONE)
+### Phase 1: roles and database (DONE, 100%)
 
 - [x] `01-roles.sql`: create or reset the migrator and runtime roles.
 - [x] `02-database.sql`: create `simplemultitenancy`, owned by the migrator.
@@ -339,7 +339,7 @@ The migrator is the table owner. Owners bypass RLS unless `FORCE ROW LEVEL SECUR
 
 Run order: `init` before Flyway, `grants` after Flyway (needed for `public.sequence` and for existing objects).
 
-### Phase 2: appspace registry (DONE)
+### Phase 2: appspace registry (DONE, 100%)
 
 The registry is the directory of appspaces. It holds the UUID, display name, description and slug for each
 appspace. It is not itself an appspace-scoped table, so it is not covered by the RLS policy in phase 3.
@@ -439,7 +439,7 @@ REVOKE ALL ON FUNCTION simple.func_resolve_appspace(text) FROM PUBLIC;
 9. Foreign key: every appspace-scoped table in phase 3 references `simple.appspace_registry (appspace_id)` with
    `ON DELETE RESTRICT`. This means no row can point at an unknown appspace.
 
-### Phase 3: schema and RLS (Flyway migration) (DONE)
+### Phase 3: schema and RLS (Flyway migration) (DONE, 100%)
 
 Migration `V2026.12.05.10.05__add_appspace_rls_simple_SimpleObject.sql` in `db/migration/POSTGRESQL/`, run as the
 migrator after the phase 2 migration. The steps run in this order: the backfill must happen before `FORCE`, because
@@ -492,7 +492,7 @@ Notes:
   `app.current_appspace` themselves or run with a documented bypass.
 - The `flyway_schema_history` table is never granted to the runtime role.
 
-### Phase 4: appspace source (DONE: decision recorded)
+### Phase 4: appspace source (DONE, 100%: decision recorded)
 
 Status: the scoped access token is adopted as the appspace source. The path option is kept for multi-appspace views.
 The header option is rejected. Implementation belongs to the identity section and phase 5. The 4B decisions below
@@ -550,13 +550,16 @@ Trade-offs to settle before implementation:
 - Membership is checked per request, or cached by a membership version claim. Per-request lookup is simpler and
   fine at modest scale.
 
-### Phase 4B: Causeway integration (DONE for the pilot scope; not complete, see status below)
+### Phase 4B: Causeway integration (DONE for the pilot scope, 100%; about 80% complete overall, see status below)
 
 Causeway 3.6 (checked against the local artifacts) has an `Authenticator` and `Authorizor` SPI in
 `causeway-core-security`. The webapp excludes `causeway-security-spring` and Shiro, and authenticates users from the
 Secman user store (passwords). The Restful Objects viewer offers only Basic auth and session strategies, with no
 bearer-token strategy. Secman's `ApplicationUser`, `ApplicationRole` and `ApplicationPermission` are global. The
 steps below connect the token design (phase 4 and the identity section) to Causeway without changing its authority.
+
+**Progress.** Pilot scope: 100% (8 of 8 steps built and tested for the pilot). Overall: about 80%, with six open build
+items listed under "Deferred build work". This is an estimate, not a count of checklist items.
 
 **Status at 16 Dec 2026.** Checked against the code in `webapp/src` and the live checks below. "Done for the pilot" means the
 step is built and tested for the pilot scope. Phase 4B is not complete: the open items are listed in each row. The RLS
@@ -1102,7 +1105,7 @@ appspace (UUID and slug), the client address, the result and the time.
    rows are not visible; a selection, a refusal and a provisioning action each write an audit row; the admin routes
    return 404 with the `ADMIN_UI` profile absent.
 
-### Phase 4C: appspace entitlements (DONE; gaps listed)
+### Phase 4C: appspace entitlements (DONE, about 90%; gaps listed)
 
 Plans, expiry and grace, so an appspace can be limited or billed by plan. Enforcement is in the bind path, decided in
 application code (`AppspaceAccessGate`). Commits: `443ef6b` (migration, gate, filter, tests), `0933c62` (generator and
@@ -1156,7 +1159,7 @@ plan-change script), `424eb9b` (db README and recipe), `05ae360` (verify templat
 - `enforce_limits` on scratch, in a rolled-back transaction: `off` gave the NOTICE and the grant; `on` raised
   `plan user limit reached`.
 
-### Phase 5: EclipseLink hook and caching — DONE (17 Dec 2026, item 4 deferred by decision)
+### Phase 5: EclipseLink hook and caching — DONE, 83% built (5 of 6 items; item 4 deferred by decision, 17 Dec 2026)
 
 **Status (17 Dec 2026): all items resolved.**
 - Items 1, 2, 5, 6: built.
@@ -1190,7 +1193,7 @@ plan-change script), `424eb9b` (db README and recipe), `05ae360` (verify templat
    `appspaces_control.func_check_access` only (Phase 4C). The runtime role has no direct access to the registry,
    memberships or plan tables.
 
-### Phase 6: Docker deployment — DONE (18 Dec 2026)
+### Phase 6: Docker deployment — DONE, 100% (18 Dec 2026)
 
 Status (18 Dec 2026): the compose stack was run as a separate project (`mt-verify`, fresh volume, ports 25442 and 28081).
 - Init script ran on first start with no errors. Flyway applied all 20 migrations as `appuser_migrator`. The app started
@@ -1219,7 +1222,10 @@ Original plan:
    role. It is not run automatically.
 6. Docs: update `webapp/db/postgres/README.md` and the "Docker / PostgreSQL" section in `README.adoc`.
 
-### Phase 7: verification
+### Phase 7: verification — 79% DONE (18 Dec 2026)
+
+Progress: 9.5 of 12 checklist items. Eight are passed in full, three are partial (half credit each: scripts, registry,
+regression), and one is open (EclipseLink cache isolation).
 
 Status (18 Dec 2026), run against the scratch container `mt_scratch_p7` (postgres:17, migrations through
 `V2026.12.17.10.10`):
