@@ -104,13 +104,12 @@ An **appspace slug** is the URL-safe, unique name for an appspace (used as a sub
   was in the log, so the renamed class is configured.
 - Cause: `db/postgres/01-roles.sql` creates the roles, but the `postgres` container ignored `/docker-entrypoint-initdb.d/*`
   (the scripts were never mounted or run), so the role did not exist when Flyway ran.
-- Fix applied (not yet verified by a running stack): `docker-compose.yml` mounts `./db/postgres` at `/db-scripts` and
+- Fix applied and verified by a running stack on 18 Dec 2026 (Phase 6): `docker-compose.yml` mounts `./db/postgres` at `/db-scripts` and
   `setup.sh` into `/docker-entrypoint-initdb.d`, with `SQL_DIR`, `PG_MIGRATOR_PASSWORD` and `PG_RUNTIME_PASSWORD`. `setup.sh`
   is executable. `.env.example` and `db/postgres/README.md` are updated. Init scripts run only on an empty data directory,
   so the volume must be reset (`docker compose down -v`).
-- Open for the fix: the app and Flyway still connect as `POSTGRES_USER` (`simpleapp`, a superuser). Superusers bypass RLS,
-  so RLS is still not enforced in compose. Phase 6 (runtime and migrator datasource split) is still needed. The guarded
-  in-migration `CREATE ROLE` option was not chosen.
+- Resolved in Phase 6 (18 Dec 2026): the app connects as `appuser_runtime` and Flyway as `appuser_migrator`, so RLS applies
+  in compose. The guarded in-migration `CREATE ROLE` option was not chosen.
 - 11 Dec 2026: live verification of the 4B auth work on the running compose stack (see "Live verification, 11 Dec 2026"
   under step 8). Migration `V2026.12.11.10.00` (membership and access audit) applied. The membership matrix passed for
   REST and GraphQL, including the A-then-B isolation check, revoke and re-grant, and the audit table. One deviation: `/wicket/`
@@ -1191,9 +1190,22 @@ plan-change script), `424eb9b` (db README and recipe), `05ae360` (verify templat
    `appspaces_control.func_check_access` only (Phase 4C). The runtime role has no direct access to the registry,
    memberships or plan tables.
 
-### Phase 6: Docker deployment
+### Phase 6: Docker deployment — DONE (18 Dec 2026)
 
-Current `docker-compose.yml` still uses the admin login for the app and does not run the scripts. Changes:
+Status (18 Dec 2026): the compose stack was run as a separate project (`mt-verify`, fresh volume, ports 25442 and 28081).
+- Init script ran on first start with no errors. Flyway applied all 20 migrations as `appuser_migrator`. The app started
+  and its pool connects as `appuser_runtime`.
+- `setup.sh grants` and `setup.sh verify` exit 0. `appuser_runtime` and `appuser_migrator` are not superusers and do not
+  bypass RLS. `simple.simpleobject` has RLS enabled and forced. Runtime `CREATE TABLE` in `public` is denied, and a read
+  without an appspace setting returns 0 rows.
+- Existing-volume procedure exercised: `setup.sh init` re-run on the populated volume exits 0, and the admin login is
+  left as a superuser. `01-roles.sql` no longer creates or resets the `postgres` role (item 5 below).
+- The existing `simplemultitenancy` volume (made before these scripts were mounted) still needs `setup.sh init` and then
+  `setup.sh grants`. It was not changed by this verification.
+- Item 5 (admin password reset) is resolved: `01-roles.sql` manages only the two application logins.
+- The README.adoc "Docker / PostgreSQL" section and `webapp/db/postgres/README.md` are updated.
+
+Original plan:
 
 1. `postgres` service: mount `./db/postgres` at `/db-scripts` (read-only), mount `db/postgres/setup.sh` at
    `/docker-entrypoint-initdb.d/00-setup.sh`, and set `SQL_DIR=/db-scripts`.

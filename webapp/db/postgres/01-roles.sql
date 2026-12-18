@@ -10,16 +10,9 @@
 --
 -- Required psql variables: migrator_role, migrator_password, runtime_role, runtime_password
 -- Run as a superuser (or a role with CREATEROLE), connected to the 'postgres' database.
--- Idempotent: passwords are reset to the supplied values on every run.
+-- Idempotent: the two application logins are reset to the supplied passwords on every run.
+-- The admin login (postgres, or POSTGRES_USER in the Docker image) is not touched here.
 --
-
--- Local development superuser 'postgres' (password 'postgres'). Created on a fresh volume only.
--- Change the password before any shared use.
-SELECT format('CREATE ROLE %I LOGIN SUPERUSER PASSWORD %L', 'postgres', 'postgres')
-WHERE NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'postgres')
-\gexec
-
-ALTER ROLE postgres LOGIN SUPERUSER PASSWORD 'postgres';
 
 SELECT format('CREATE ROLE %I LOGIN NOSUPERUSER NOCREATEDB NOCREATEROLE NOBYPASSRLS PASSWORD %L',
               :'migrator_role', :'migrator_password')

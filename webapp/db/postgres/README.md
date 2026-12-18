@@ -15,7 +15,7 @@ The scripts are idempotent and take passwords from the environment, so none are 
 
 | File | Runs against | Purpose |
 |---|---|---|
-| `01-roles.sql` | `postgres` | Creates or resets both roles |
+| `01-roles.sql` | `postgres` | Creates or resets the two application logins. Does not create or change the admin login |
 | `02-database.sql` | `postgres` | Creates `simplemultitenancy`, owned by the migrator |
 | `03-grants.sql` | `simplemultitenancy` | Schemas, default privileges, runtime grants. Run before and after Flyway |
 | `04-verify.sql` | `simplemultitenancy` | Read-only check of roles, owners and privileges |

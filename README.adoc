@@ -208,14 +208,28 @@ From the `webapp` directory:
 
 [source,bash]
 ----
-cp .env.example .env        # then set POSTGRES_PASSWORD
+cp .env.example .env        # then set POSTGRES_PASSWORD, PG_MIGRATOR_PASSWORD and PG_RUNTIME_PASSWORD
 docker compose up --build
 ----
 
-The app is then available at `http://localhost:8080`.
+The app is then available at `http://localhost:18080` (`APP_HOST_PORT`).
 
 The `POSTGRESQL` Spring Boot profile (`config/application-POSTGRESQL.properties`) is activated by the `SPRING_PROFILES_ACTIVE` environment variable set in `docker-compose.yml`.
-The database is `simplemultitenancy`; the user and password are taken from `.env`.
+The database is `simplemultitenancy`. The stack uses two logins, both created by `webapp/db/postgres/setup.sh`:
+
+* `appuser_runtime` (`PG_RUNTIME_PASSWORD`) is the application's datasource. It is not a superuser, cannot bypass row-level security and owns nothing.
+* `appuser_migrator` (`PG_MIGRATOR_PASSWORD`) owns the schemas and runs Flyway, which the app starts on boot.
+* `POSTGRES_USER` / `POSTGRES_PASSWORD` is the server admin login used only by the postgres image to initialise the server.
+
+The init script runs only when the `postgres-data` volume is empty. For an existing volume, either reset it with `docker compose down -v`, or run the runner in the running `postgres` container. The runner is idempotent:
+
+[source,bash]
+----
+docker compose exec postgres /db-scripts/setup.sh init
+docker compose up -d app
+docker compose exec postgres /db-scripts/setup.sh grants   # after each deployment that adds migrations
+----
+
 Database data is kept in the `postgres-data` named volume; use `docker compose down -v` to remove it.
 
 To run against a PostgreSQL database outside docker, use `-Dspring.profiles.active=POSTGRESQL` and set `POSTGRES_HOST`, `POSTGRES_PORT`, `POSTGRES_USER` and `POSTGRES_PASSWORD` as required.
@@ -225,4 +239,4 @@ Notes:
 * The PostgreSQL JDBC driver is bundled only when Maven runs with `-Dspring.profiles.active=POSTGRESQL`. The Dockerfile passes this flag.
 * The JDBC URL sets `stringtype=unspecified`, so EclipseLink can bind the `UUID` `appspace_id` column. This applies to every string bind on this profile.
 * `SimpleObject.appspace_id` is an interim value. New objects are written to the default appspace (`00000000-0000-0000-0000-000000000001`) until multi-appspace support is added.
-* The application still connects as the database owner. Row-level security is not active until the runtime role is wired in; see `docs/POSTGRESQL_RLS_MULTIAPPSPACE_PLAN.md`.
+* The application connects as `appuser_runtime`, so row-level security applies to `simple.simpleobject`. The plan is in `docs/POSTGRESQL_RLS_MULTIAPPSPACE_PLAN.md`.
