@@ -1221,6 +1221,21 @@ Original plan:
 
 ### Phase 7: verification
 
+Status (18 Dec 2026), run against the scratch container `mt_scratch_p7` (postgres:17, migrations through
+`V2026.12.17.10.10`):
+
+- Passed: `06-registry-test.sql` (registry, resolution, direct-access denial, FK, per-appspace unique keys),
+  `05-rls-isolation-test.sql`, `07-pool-and-index-test.sql` (pool reuse D1 to D4, `EXPLAIN` E1 and E2),
+  `04-verify.sql` (needs `-v app_db -v migrator_role -v runtime_role`), `AppspaceAccessGate_Test`,
+  `JdbcAppspaceAccessStore_Test`, `AppspaceSessionListener_Test`, `provision.sql` refusing reserved slug `admin`.
+- Passed: `webapp` (`mvn test`, 13 tests) and `module-simple-tests` (`mvn test`).
+- Not yet verified: `setup.sh init` run twice (idempotency) on a fresh volume; EclipseLink `em.find` cache isolation
+  across A and B (the unit test covers the listener, not the cache).
+- Gap: the reserved-slug list exists only in `appspace-provision.sql`. No application-side list exists, so the
+  "rejected by the application" check is not implemented. Either add the application list or drop that wording.
+
+Checklist:
+
 - Scripts: `setup.sh init` then `init` again (idempotent), `setup.sh verify` output matches the policy, and
   runtime DDL is denied (already covered by manual checks in phase 1).
 - Registry: duplicate `slug` and duplicate `appspace_id` are rejected. A slug with uppercase, spaces or a leading
