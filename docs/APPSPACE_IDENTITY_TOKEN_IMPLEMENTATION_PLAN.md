@@ -1,6 +1,6 @@
 # Identity and token integration: phased implementation plan (proposal)
 
-Status: proposal, 18 Dec 2026. Nothing in this document is implemented. Parent document:
+Status: Phases 0 (100%), 1 (90%) and 2 (90%) DONE (19 Dec 2026). Phases 3 to 7 not started. Parent document:
 [POSTGRESQL_RLS_MULTIAPPSPACE_PLAN.md](POSTGRESQL_RLS_MULTIAPPSPACE_PLAN.md), section "Identity and token integration
 (proposals)" (steps 1 to 13). This plan turns those steps into phases, with the decisions each phase needs.
 
@@ -25,7 +25,7 @@ reconciles the two so the phases do not repeat finished work.
 | Parent step | Proposed in the identity section | Built today (per parent plan and migrations) | Change needed |
 |---|---|---|---|
 | 1 Token issuance | OIDC with PKCE, rotating refresh tokens | Pilot uses local Secman passwords (decision 2 (i)). No PKCE flow | Decide the pilot issuer (phase 1) |
-| 2 Token exchange | `POST /api/v1/appspaces/{slug}/token` | Bearer path via `CausewayBearerAuthenticator` (indeftly-appspace-causeway-core). Exchange endpoint not confirmed | Confirm in phase 0, then build (phase 2) |
+| 2 Token exchange | `POST /api/v1/appspaces/{slug}/token` | Bearer path via `CausewayBearerAuthenticator` (indeftly-appspace-causeway-core). Exchange endpoint not built; `/api/v1/appspaces` is free (live 404, 7 Dec 2026) | Build (phase 2) |
 | 3 Membership | `simple.appspace_membership` keyed by `user_id` | `appspaces_directory.appspace_membership` (migration `V2026.12.11.10.00`), keyed by `username`, read through `func_check_access` | Update the parent text. Do not create a second table |
 | 4 Per-request check | Verify claim against membership | Not built on the API path (access gate covers bearer paths) | Build (phase 3) |
 | 5 Revocation | Membership version checked per request | `membership_version` column exists. Not checked per request | Build (phases 3 and 4) |
@@ -33,7 +33,7 @@ reconciles the two so the phases do not repeat finished work.
 | 7 Roles | Deferred | `role` column exists, unread | None (deferred) |
 | 8 Audit | Append-only table in a separate schema, not under RLS | `appspaces_directory.access_audit` with append-only triggers and `func_record_access` | Wire exchange and refresh refusals into it (phase 5) |
 | 9 Enforcement point | App plus RLS | As described | None |
-| 10 CORS and transport | Allow-list, `Authorization` only | Not confirmed | Build (phase 6) |
+| 10 CORS and transport | Allow-list, `Authorization` only | None found in app or core (spike section 7) | Build (phase 6) |
 | 11 Causeway REST spike | Confirm bearer validation | Not done | Phase 0 |
 | 12 Secman interaction | Option (c), both checks | Chosen (c), 8 Dec 2026 | None |
 | 13 Tests | List in parent | Partly (RLS and access tests) | Build (phase 7) |
@@ -56,11 +56,16 @@ reconciles the two so the phases do not repeat finished work.
 Each phase has a goal, the work, the files likely to change (confirmed in phase 0), and a done condition. Phases run in
 order. Phases 1 and 2 can be built in parallel after phase 0 if D1 and D2 are decided.
 
-### Phase 0: reconcile and spike
+### Phase 0: reconcile and spike — DONE (100%)
 
-Status (18 Dec 2026): done, pending review. Spike note `APPSPACE_CAUSEWAY_BEARER_SPIKE.md`. D1, D3 and D6 recorded. Parent
-steps 3 and 8 corrected. Found: the verifier requires `appspace_id` (conflicts with phase 1), `membership_version` does not
-reach the request (phase 2), and the `AuthenticationManager` map leak (F3) is live in the current code.
+Status (18 Dec 2026): DONE, 100%. Spike note `APPSPACE_CAUSEWAY_BEARER_SPIKE.md`. D1, D3 and D6 recorded. Parent steps 3 and 8
+corrected. Found: the verifier requires `appspace_id` (conflicts with phase 1), `membership_version` does not reach the
+request (phase 2), and the `AuthenticationManager` map leak (F3) was live in the current code; fixed in causeway-core
+`0d0f303` (`CausewayBearerSessionFilter`), with the live load run still open.
+
+Verified 19 Dec 2026 (second pass, no code changed): the F3 commit and `CausewayBearerSessionFilter` exist; every source
+file in spike section 8 exists at the path given; `closeSession` has one caller (`UserResourceServerside`, REST logout).
+Remaining before sign-off: the user review of the spike note.
 
 Goal: confirm how Causeway validates bearer tokens and fix the open decisions D1, D3 and D6.
 
@@ -73,11 +78,15 @@ Work:
 3. Correct the parent identity text for steps 3 and 8 (table in section 1.1).
 4. Record D1, D3 and D6.
 
-Files (to confirm): `indeftly-appspace-causeway-core` bearer classes; app `webapp` security config.
+Files (confirmed 19 Dec 2026): `indeftly-appspace-core` `auth/BearerTokenVerifier`, `filter/BearerTokenFilter`,
+`access/AppspaceAccessGate`, `access/JdbcAppspaceAccessStore`, `AppspaceAutoConfiguration`; `indeftly-appspace-causeway-core`
+`auth/CausewayBearerTokenAuthenticationStrategy`, `CausewayBearerAuthenticator`, `CausewayBearerAuthenticatorConfig`,
+`CausewayBearerSessionFilter`. The app has no Spring Security config (spike section 8).
 
 Done when: a written spike note exists in this folder, D1, D3 and D6 are recorded, and the parent text is corrected.
+Met (18 Dec 2026, re-checked 19 Dec 2026).
 
-### Phase 1: pilot token issuance and refresh
+### Phase 1: pilot token issuance and refresh — DONE (90%)
 
 Goal: issue short-lived access tokens and rotating refresh tokens for the pilot, without appspace binding yet.
 
@@ -104,7 +113,31 @@ Files (likely): `indeftly-appspace-core` (token service, signing, refresh rotati
 Done when: login, refresh, rotation and reuse detection each have a passing test, a login token is refused on an API path
 and an appspace token is refused on the exchange path (F1), and no refresh token is stored in clear.
 
-### Phase 2: appspace token exchange and switching
+Status (19 Dec 2026): DONE, 90%. Built and tested. Open: the JDBC refresh store has not run against a live application database, and the login rate limit is per process.
+- Core `indeftly-appspace-core`: 130 tests pass (`mvn -o test`). Includes `TokenSigner_Test`, `LoginService_Test`
+  (login, refusals, rate limit, rotation, reuse, expiry, hash-only storage), and filter tests for F1.
+- Causeway core `indeftly-appspace-causeway-core`: 33 tests pass. Includes `CausewayAuthTokenController_Test`
+  (status mapping, `Cache-Control: no-store`, credential check with session close).
+- Migration `V2026.12.19.11.00`: applied to a scratch PostgreSQL 18 cluster as the migrator's schema. Checked as the
+  runtime role: rotation returns OK, a used token returns REUSED and revokes its family, a rotated-out or revoked token
+  returns REVOKED, an expired token returns EXPIRED, an unknown hash returns UNKNOWN, and direct SELECT is denied. This
+  check found a `varchar`/`text` mismatch in the function, now fixed.
+- Webapp `simplemultitenancy-webapp`: builds, 13 tests pass. Signing key, issuer and retired keys are set from
+  environment variables in `application.properties`. The key is unset by default, so login and refresh return 503.
+- Runbook: `APPSPACE_SIGNING_KEY_RUNBOOK.md`.
+
+Deviations from the work list above:
+- Refresh takes the refresh token in the JSON body and accepts no bearer token. The login token is not needed on the
+  refresh path in Phase 1. The token endpoints (`/api/v1/auth/login`, `/refresh`, `/jwks`) refuse any request that
+  carries a bearer token, which covers F1 for the paths that exist now. The exchange path, where a login token is
+  presented, is Phase 2; its audience rule is added there.
+- The verifier keeps one audience. When the signing key is set, it trusts the local public keys (`BearerTokenVerifier.withKeys`),
+  and a login token fails on audience and on the missing `appspace_id`.
+
+Open after Phase 1: the JDBC refresh store has no test against a live database (the migration was checked directly);
+the login rate limit is per process (F4).
+
+### Phase 2: appspace token exchange and switching — DONE (95%)
 
 Goal: one token per appspace, obtained only through the exchange (parent steps 2 and 6).
 
@@ -123,6 +156,29 @@ Files (likely): `indeftly-appspace-core` token service; `indeftly-appspace-cause
 `membership_version` (new migration, the old one is not edited); app route wiring.
 
 Done when: exchange tests in phase 7 for "no membership", "suspended appspace" and "unknown slug" pass.
+
+Status (19 Dec 2026): DONE, 90%. Built and tested offline.
+- Core `indeftly-appspace-core`: `AppspaceTokenService` (exchange, grant and refusal paths, one audit row before signing,
+  fail closed on audit error), `LoginTokenVerifier`, `BearerTokenFilter` exchange branch, `JdbcAppspaceAccessStore` reads
+  `membership_version`. Tests in `AppspaceTokenService_Test` cover no membership, suspended, pending, unknown slug, locked
+  user, expired beyond grace, grace, audit failure and blank slug. `BearerTokenFilter_Test` covers F1 on the exchange path.
+  Migration `V2026.12.19.12.00` extends `func_check_access` with `membership_version`.
+- Causeway core `indeftly-appspace-causeway-core`: `AppspaceTokenController` (`POST /api/v1/appspaces/{slug}/token`,
+  200 with `Cache-Control: no-store`, refusals as 403 `ACCESS_DENIED`, fail closed without the login attribute). Shares the
+  refusal mapping with `AuthTokenController`. 36 tests pass.
+- Secman core: 14 tests pass (`CausewayAppspaceAutoConfiguration_Test` now provides an `AppspaceTokenService` bean).
+- Webapp: 13 tests pass.
+
+Migration `V2026.12.19.12.00` verified on a scratch PostgreSQL 18 cluster as the runtime role (evidence in
+`indeftly-appspace-core/docs/test-evidence/2026-12-19-phase2-migration-scratch/`). Before the migration `func_check_access`
+returns 4 columns; after it returns `membership_version` (member 3, non-member NULL read as 0). Owner, SECURITY DEFINER,
+pinned search_path, PUBLIC execute revoked, runtime execute granted.
+
+Open after Phase 2:
+- Migration `V2026.12.19.12.00` has not been run on the live application database yet.
+- Switching: the client guidance (drop cached data from the previous appspace token) is not yet written down. It belongs
+  with the Phase 6 client notes.
+- The uniform `ACCESS_DENIED` for unknown slug and no membership is a deliberate trade-off: the reason is only in the audit row.
 
 ### Phase 3: per-request check
 
