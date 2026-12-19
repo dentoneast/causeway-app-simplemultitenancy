@@ -82,8 +82,15 @@ Done when: a written spike note exists in this folder, D1, D3 and D6 are recorde
 Goal: issue short-lived access tokens and rotating refresh tokens for the pilot, without appspace binding yet.
 
 Work:
-1. Login endpoint that checks Secman credentials and issues an access token with `sub` (the Causeway username), `iss`,
-   `aud`, `iat`, `exp` (10 minutes) and `kid`. No `appspace_id` claim at this stage.
+1. Login endpoint that checks Secman credentials and issues a login token with `sub` (the Causeway username), `iss`,
+   a login audience (for example `indeftly-appspace-login`), `iat`, `exp` (10 minutes) and `kid`. The login token has
+   no `appspace_id`. This conflicts with the current `BearerTokenVerifier`, which requires `appspace_id` and a single
+   `aud` (spike finding F1). So the verifier change is part of this phase, not a side effect:
+   - accept the login audience only on the exchange and refresh paths, which verify the token and skip the access gate
+     (there is no appspace yet);
+   - refuse a login token on every other `/api/**` path, and refuse an appspace token on the exchange and refresh paths.
+   The verifier keeps two audiences (or two verifiers) and keeps rejecting `aud` values it does not know. Phase 2 issues
+   the appspace token, which carries `appspace_id`.
 2. Refresh token: random value, stored as a hash in a new `appspaces_directory.refresh_token` table (username,
    family ID, issued_at, used_at, revoked_at, expires_at). Migration in core (`db/appspace/POSTGRESQL`), owned by the
    migrator, with no runtime access except through `SECURITY DEFINER` functions.
@@ -94,7 +101,8 @@ Work:
 Files (likely): `indeftly-appspace-core` (token service, signing, refresh rotation, core migrations in
 `db/appspace/POSTGRESQL`); `indeftly-appspace-causeway-core` (Causeway filter and login endpoint wiring); app config.
 
-Done when: login, refresh, rotation and reuse detection each have a passing test, and no refresh token is stored in clear.
+Done when: login, refresh, rotation and reuse detection each have a passing test, a login token is refused on an API path
+and an appspace token is refused on the exchange path (F1), and no refresh token is stored in clear.
 
 ### Phase 2: appspace token exchange and switching
 

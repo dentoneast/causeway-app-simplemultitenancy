@@ -27,7 +27,7 @@ Status: option B and decisions S1 to S3 confirmed, 18 Dec 2026. Not yet moved; t
 | `CausewayAppspaceAutoConfiguration_Test` | causeway-core | Secman beans in context | secman-core (or stays, with the bean stubbed) |
 | Maven deps: `causeway-extensions-secman-applib`, `-integration`, `-persistence-jpa` | causeway-core `pom.xml` (lines 58, 62, 86) | compile | secman-core `pom.xml` |
 | `check-sudo-perspective.sql` | causeway-core `db/postgres` | queries `causewayextsecman` | secman-core `db/postgres` |
-| `membership-grant.sql` and `templates/*` | core `db/postgres` | queries `causewayextsecman` | open: see decision S3 |
+| `membership-grant.sql` and `templates/*` | core `db/postgres` | queries `causewayextsecman` | secman-core `db/postgres` (S3, moved) |
 | `webapp/db/postgres/03-grants.sql`, `04-verify.sql` | webapp | grants and checks on `causewayext*` (shared with Causeway) | stay in webapp (app-owned grants) |
 | `webapp/pom.xml`: `causeway-extensions-secman-encryption-spring` | webapp | app choice of password encryption | stays in webapp |
 | Secman seed: `SeedSecurityService`, `CustomRolesAndUsers`, `AppManifest` | webapp `application/seed`, `AppManifest` | app data | stay in webapp |

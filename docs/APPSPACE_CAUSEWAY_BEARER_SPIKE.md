@@ -49,9 +49,12 @@ migration (the old one is not edited), and have the gate compare the versions.
   - **Verified 18 Dec 2026** against all Causeway 3.6.0 sources in the local Maven cache. `closeSession` has one caller
     (`UserResourceServerside`, the REST logout). `CausewayBearerTokenAuthenticationStrategy.lookupValid` calls
     `authenticate` on every bearer request, so the leak is in the current code, not only a phase 3 item.
-  - **Fix (F3, commit `0d0f303` in causeway-core):** `CausewayBearerSessionFilter` calls
-    `authenticationManager.closeSession(user)` in `finally`, after the chain has run. The bearer path keeps no state, so
-    this is safe. Before and after measurement of the map size under load is still to be run.
+    - **Fix (F3, commit `0d0f303` in causeway-core):** `CausewayBearerSessionFilter` calls
+      `authenticationManager.closeSession(user)` in `finally`, after the chain has run. The bearer path keeps no state, so
+      this is safe. Measured in process (18 Dec 2026, `CausewayBearerSessionFilter_MapGrowth_Test`, real
+      `AuthenticationManager`, 10,000 bearer `authenticate()` calls): without the filter the map holds 10,000 entries;
+      with the filter it holds 0 after the run and never more than 1 at a time. This is not a live load test against
+      the running app or the database; that run is still open.
 - **Admin UI (Wicket) sessions** are unaffected. The app sets `server.servlet.session.timeout=15m` and cookie flags for
   them. The bearer path does not use them.
 
@@ -106,7 +109,7 @@ from zero.
 |---|---|---|---|
 | F1 | Verifier requires `appspace_id` and one `aud` | Login token refused on the exchange path | 1, 2 |
 | F2 | `membership_version` not returned or propagated | Revocation by version cannot be checked | 2, 3 |
-| F3 | `AuthenticationManager` map grows per bearer request (`closeSession` never called on the bearer path). Verified 18 Dec 2026 | Memory growth until restart, in the current code | Fixed 18 Dec 2026 in causeway-core commit `0d0f303` (`CausewayBearerSessionFilter`). Load measurement not yet run |
+| F3 | `AuthenticationManager` map grows per bearer request (`closeSession` never called on the bearer path). Verified 18 Dec 2026 | Memory growth until restart, in the current code | Fixed 18 Dec 2026 in causeway-core commit `0d0f303` (`CausewayBearerSessionFilter`). In-process measurement done (10,000 requests: 10,000 entries without the filter, 0 with it). Live load run still open |
 | F4 | No login rate limit | Password guessing on the pilot login | 1 |
 | F5 | No CORS or cache headers | Phase 6 starts from zero | 6 |
 
@@ -140,4 +143,4 @@ from zero.
 - No code or schema changed in this phase.
 - Secman sub-project proposal: `APPSPACE_SECMAN_SUBPROJECT_PROPOSAL.md` (option B and S1 to S3 confirmed 18 Dec 2026;
   nothing moved yet, the move is step 7).
-- F3 fix committed in causeway-core `0d0f303`. Load measurement not yet run.
+- F3 fix committed in causeway-core `0d0f303`. In-process measurement done (18 Dec 2026). Live load run still open.

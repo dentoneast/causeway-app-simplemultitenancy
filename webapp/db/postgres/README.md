@@ -30,8 +30,8 @@ The appspace control-plane scripts are shared, so they live in the `indeftly-app
 
 | Script | Location | Purpose |
 |---|---|---|
-| `appspace-provision.sql`, `appspace-plan-change.sql`, `membership-grant.sql`, `appspace-generate.sh`, `templates/` | `indeftly/indeftly-appspace/indeftly-appspace-core/db/postgres/` | Registry, plan, membership and per-appspace generator |
-| `check-sudo-perspective.sql` | `indeftly/indeftly-appspace/indeftly-appspace-causeway-core/db/postgres/` | Causeway Secman check (reads Secman tables) |
+| `appspace-provision.sql`, `appspace-plan-change.sql`, `appspace-generate.sh` | `indeftly/indeftly-appspace/indeftly-appspace-core/db/postgres/` | Registry, plan and per-appspace generator |
+| `membership-grant.sql`, `templates/02-memberships.sql.tmpl`, `templates/02-membership-block.sql.tmpl`, `check-sudo-perspective.sql` | `indeftly/indeftly-appspace/indeftly-appspace-causeway-secman-core/db/postgres/` | Membership grants and Causeway Secman check (read and write Secman tables) |
 
 Migrations for the `appspaces_directory` schema are in `indeftly-appspace-core/src/main/resources/db/appspace/POSTGRESQL/`. This application applies them through `spring.flyway.locations`, together with its own `db/migration/POSTGRESQL`. Versions are unique across both folders. The attachment of the record limit to `simple.simpleobject` (`V2026.12.17.10.05`) and the Secman job identity stay in this application.
 

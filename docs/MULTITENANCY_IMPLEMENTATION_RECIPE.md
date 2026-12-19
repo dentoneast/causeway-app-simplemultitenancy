@@ -119,10 +119,13 @@ Files, after the module split (15 Dec 2026, Phases 1 to 4 of the extraction plan
 - `indeftly-appspace-core` (`indeftly.appspace`, sub-packages `auth`, `filter`, `access`, `admin`, `job`, `context`):
   framework-neutral bearer verification, servlet filters, the access gate and store, and `AppspaceRequestContext`.
   The store's unlocked-user check is the `UnlockedUserCheck` port; core supplies no implementation.
-- `indeftly-appspace-causeway-core` (`indeftly.appspace.causeway`, sub-packages `auth`, `access`, `admin`, `context`):
+- `indeftly-appspace-causeway-core` (`indeftly.appspace.causeway`, sub-packages `auth`, `access`, `admin`, `context`, `job`):
   the Causeway bindings (`CausewayBearerTokenAuthenticationStrategy`, `CausewayBearerAuthenticator`,
-  `CausewayAppspaceAuthorizor`, `CausewayGraphQlUserMementoProvider`, and the admin appspace selection), plus
-  `CausewaySecmanUnlockedUserCheck` (the Secman `applicationuser` lookup, `UNLOCKED` only) registered by `CausewayUnlockedUserConfig`.
+  `CausewayAppspaceAuthorizor`, `CausewayGraphQlUserMementoProvider`, and the admin appspace selection). It has no Secman
+  dependency. The bearer identity lookup is the `BearerUserResolver` port.
+- `indeftly-appspace-causeway-secman-core` (`indeftly.appspace.causeway.secman`): the Secman adapters.
+  `CausewaySecmanBearerUserResolver` implements the `BearerUserResolver` port and `CausewaySecmanUnlockedUserCheck`
+  implements `UnlockedUserCheck` (the Secman `applicationuser` lookup, `UNLOCKED` only). Also the Secman SQL and its templates.
   There is no explicit Secman configuration: Secman's auto-configuration registers the password authenticator.
 - `indeftly-appspace-eclipselink-core` (`indeftly.appspace.eclipselink`): `AppspaceSessionListener`, selected by
   `eclipselink.session-event-listener`.
