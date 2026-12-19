@@ -118,7 +118,7 @@ docker exec -e PG_MIGRATOR_PASSWORD='<migrator password>' \
 `membership-grant.sql` refuses a user with no Secman account. Provision the account first, then grant membership:
 
 ```bash
-psql -v username=alice -v slug=appspace001 -v role=APPSPACE_ADMIN -f indeftly/indeftly-appspace/indeftly-appspace-core/db/postgres/membership-grant.sql
+psql -v username=alice -v slug=appspace001 -v role=APPSPACE_ADMIN -f indeftly/indeftly-appspace/indeftly-appspace-causeway-secman-core/db/postgres/membership-grant.sql
 ```
 
 The script takes `-v directory_schema=NAME` when the directory schema is not the default `appspaces_directory`.

@@ -102,6 +102,13 @@
             <version>1.0.0-SNAPSHOT</version>
         </dependency>
 
+        <!-- Secman adapters for the bearer-auth and unlocked-user ports (indeftly-appspace). Auto-configured. -->
+        <dependency>
+            <groupId>indeftly-appspace</groupId>
+            <artifactId>indeftly-appspace-causeway-secman-core</artifactId>
+            <version>1.0.0-SNAPSHOT</version>
+        </dependency>
+
         <!-- EclipseLink session listener (indeftly-appspace). Loaded by class name via eclipselink.session-event-listener. -->
         <dependency>
             <groupId>indeftly-appspace</groupId>
