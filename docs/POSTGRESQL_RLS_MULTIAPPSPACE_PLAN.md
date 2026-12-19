@@ -33,6 +33,18 @@ decision and is not made by this change (see "Making the schema dynamic").
 
 ## Revision log
 
+- 18 Dec 2026 (recovery): the spike note's F3 finding (the `AuthenticationManager` map grows on every bearer request) is
+  verified against all Causeway 3.6.0 sources. `closeSession` has one caller, the REST logout. This is a defect in the
+  current code, so its fix is a separate small change, to be confirmed. Added the Secman sub-project proposal
+  `APPSPACE_SECMAN_SUBPROJECT_PROPOSAL.md` (options A, B and C, recommended B, decisions S1 to S3). Nothing was moved.
+- 18 Dec 2026: phase 0 spike of the Causeway bearer path, `APPSPACE_CAUSEWAY_BEARER_SPIKE.md`. Steps 3 and 8 of the
+  identity section corrected to the built tables. Found: the verifier refuses login tokens (no `appspace_id`), the
+  per-request `AuthenticationManager` map is never cleared on the bearer path, and `membership_version` is not returned.
+  No code or schema changed.
+- 18 Dec 2026: added the phased implementation proposal for "Identity and token integration (proposals)" in
+  `APPSPACE_IDENTITY_TOKEN_IMPLEMENTATION_PLAN.md`, linked from the identity section. It records that steps 3 and 8 are
+  partly built (`appspaces_directory.appspace_membership` and `access_audit`), so the step 3 table name in the identity
+  section is out of date. No code or schema changed.
 - 18 Dec 2026: the default appspace slug is `appspace000` (decision 16). Migration `V2026.12.18.10.00` renames the slug
   from `default`. The UUID `00000000-0000-0000-0000-000000000001` is unchanged, and so is `eclipselink.appspace.default-id`.
   The historical entries below that say `default` for the slug are kept as they were written. Schema per appspace is a
@@ -1276,7 +1288,8 @@ Checklist:
 
 The presentation layer is separate web, iOS and Android clients that call a REST API. There are no server-side
 HTTP sessions for the appspace. Identity is carried by short-lived bearer tokens (phase 4). None of the steps
-below is decided yet. They build on phases 4 and 5.
+below is decided yet. They build on phases 4 and 5. The phased implementation proposal, with the decisions needed,
+is in [APPSPACE_IDENTITY_TOKEN_IMPLEMENTATION_PLAN.md](APPSPACE_IDENTITY_TOKEN_IMPLEMENTATION_PLAN.md) (18 Dec 2026).
 
 1. **Token issuance and client storage.** Users sign in through an OIDC or OAuth2 provider using the authorization
    code flow with PKCE. Access tokens last about 5 to 15 minutes. Refresh tokens rotate on each use. Clients keep
@@ -1291,10 +1304,11 @@ below is decided yet. They build on phases 4 and 5.
    version (step 5). The exchange is the only place where a slug becomes a UUID. The audit row (step 8) is written
    for every exchange, granted or refused.
 
-3. **User-to-appspace membership.** Add `simple.appspace_membership` (`appspace_id` FK to the registry,
-   `user_id` referencing the Causeway user, `role`, `membership_version`, `granted_at`, `granted_by`), with a unique
-   key on `(appspace_id, user_id)`. Runtime reads go through a `SECURITY DEFINER` function, as for the registry.
-   Users with no membership are refused at exchange.
+3. **User-to-appspace membership.** *Corrected 18 Dec 2026 (phase 0 spike).* The table is already built as
+   `appspaces_directory.appspace_membership` (migration `V2026.12.11.10.00`), keyed by `username` (the Causeway user
+   name), with `role`, `membership_version`, `granted_at` and `granted_by`. Runtime reads go through the `SECURITY
+   DEFINER` function `func_check_access`. Do not add `simple.appspace_membership`. Users with no membership are
+   refused at exchange. Gap: `func_check_access` does not return `membership_version` yet (see the spike note, F2).
 
 4. **Per-request check.** On each API request the server verifies the token signature, checks the `appspace_id`
    claim against the membership table, and passes the UUID to the phase 5 hook. Use either a per-request lookup
@@ -1323,6 +1337,9 @@ below is decided yet. They build on phases 4 and 5.
    revocation, and each refused access (user, requested slug or UUID, appspace status, reason, timestamp). Store
    it in an append-only table in a separate schema that the runtime role can insert into but not update or delete
    from. This table is not under the RLS policy.
+   *Corrected 18 Dec 2026 (phase 0 spike).* The table is built as `appspaces_directory.access_audit`, with append-only
+   triggers. The runtime role writes rows only through the `SECURITY DEFINER` function `func_record_access`, not by a
+   direct insert. Exchange and refresh refusals are not yet wired to it (proposal phase 5).
 
 9. **Enforcement point: app or database.** The app enforces identity and membership. RLS enforces that a query sees
    only its own appspace. The database does not know users, so it cannot be the only check. The combined model is
