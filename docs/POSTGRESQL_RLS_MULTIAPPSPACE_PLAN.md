@@ -718,7 +718,7 @@ the local dev database only. Deferred beyond the pilot: external OIDC identities
    - Not covered by this step: appspace status and grace period (checked per request by `AppspaceAccessGate`); appspace
      roles (identity section, step 7, deferred); and the sudo role `causeway.sudo` and perspective members, which Causeway
      allows without calling any authorizor. This is kept as Causeway behaviour. Control: client users must not hold these
-     roles, checked by `indeftly/indeftly-appspace/indeftly-appspace-causeway-core/db/postgres/check-sudo-perspective.sql` (16 Dec 2026; run by hand, read-only). It is a
+     roles, checked by `indeftly/indeftly-appspace/indeftly-appspace-causeway-secman-core/db/postgres/check-sudo-perspective.sql` (16 Dec 2026; run by hand, read-only). It is a
      provisioning control, not enforced in code: it detects a bad grant but does not prevent one.
    - Cost: one membership query per visible or usable check. Not measured.
    - Tests: `AppspaceAuthorizor_Test` (11 pass: grant, refuse non-member, refuse unknown appspace, Secman refusal, unbound
@@ -1638,7 +1638,7 @@ The migrator policy covers `simple.simpleobject` only. The runbook and this sect
 ### Earlier resolved items
 
 - 16 Dec 2026: sudo and perspective bypass (step 5) resolved by option 1: keep Causeway's behaviour and enforce the rule by
-  provisioning control. `indeftly/indeftly-appspace/indeftly-appspace-causeway-core/db/postgres/check-sudo-perspective.sql` lists every Secman user holding `causeway.sudo` or a
+  provisioning control. `indeftly/indeftly-appspace/indeftly-appspace-causeway-secman-core/db/postgres/check-sudo-perspective.sql` lists every Secman user holding `causeway.sudo` or a
   perspective role, with their membership count. It is read-only and run by hand. Run on the dev database on 16 Dec 2026:
   0 rows. The perspective match is a name match (`%perspective%`); Causeway's perspective membership source was not confirmed
   in code, so confirm the name before relying on an empty result. No code changed; the bypass is not removed.

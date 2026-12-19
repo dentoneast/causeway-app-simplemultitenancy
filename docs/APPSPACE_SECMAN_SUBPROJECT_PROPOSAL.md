@@ -70,7 +70,7 @@ webapp  ──►  indeftly-appspace-causeway-secman-core  ──►  indeftly-a
   Option A would need the package name to match across modules, which Java allows but which hides the boundary.
 - If the secman module is absent, the Causeway authorizor fails at startup, because the bean named `Secman` is missing.
   This is the intended fail-closed behaviour, but the message should say so.
-- Paths in the parent plan and READMEs refer to `indeftly/indeftly-appspace/indeftly-appspace-causeway-core/db/postgres/check-sudo-perspective.sql`
+- Paths in the parent plan and READMEs refer to `indeftly/indeftly-appspace/indeftly-appspace-causeway-secman-core/db/postgres/check-sudo-perspective.sql`
   and to `membership-grant.sql`. They need updating when a file moves.
 - Flyway: moving migration files is safe only if the file names and content stay the same (history is keyed by version,
   and checksums are of content). The proposal keeps them in the webapp, so nothing changes.
@@ -79,7 +79,7 @@ webapp  ──►  indeftly-appspace-causeway-secman-core  ──►  indeftly-a
 ## 6. Decisions (confirmed 18 Dec 2026)
 
 - **S1: option B.**
-- **S2: port `BearerUserSecmanResolver`; new module package `indeftly.appspace.causeway.secman`.**
+- **S2: port `BearerUserResolver`; new module package `indeftly.appspace.causeway.secman`.**
 - **S3: `membership-grant.sql` and its templates move to the Secman module.** The generator reads the template path from the module.
 - **D6 (confirmed):** token code stays in `indeftly-appspace-core`. `indeftly-appspace-causeway-core` extends it. The app repo keeps only config and route wiring.
 - **F3:** approved as a separate small change. Done in `indeftly-appspace-causeway-core`, commit `0d0f303`.
