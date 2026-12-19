@@ -49,9 +49,9 @@ migration (the old one is not edited), and have the gate compare the versions.
   - **Verified 18 Dec 2026** against all Causeway 3.6.0 sources in the local Maven cache. `closeSession` has one caller
     (`UserResourceServerside`, the REST logout). `CausewayBearerTokenAuthenticationStrategy.lookupValid` calls
     `authenticate` on every bearer request, so the leak is in the current code, not only a phase 3 item.
-  - **Workaround:** call `authenticationManager.closeSession(user)` in the filter's `finally`, after the chain has run.
-    This is safe because the bearer path keeps no state. It is a small, separate code change, to be made after the user
-    confirms. Measure the map size before and after under load to confirm.
+  - **Fix (F3, commit `0d0f303` in causeway-core):** `CausewayBearerSessionFilter` calls
+    `authenticationManager.closeSession(user)` in `finally`, after the chain has run. The bearer path keeps no state, so
+    this is safe. Before and after measurement of the map size under load is still to be run.
 - **Admin UI (Wicket) sessions** are unaffected. The app sets `server.servlet.session.timeout=15m` and cookie flags for
   them. The bearer path does not use them.
 
@@ -138,4 +138,6 @@ from zero.
 - D1, D3 and D6 recorded in the proposal.
 - Parent steps 3 and 8 corrected (see the parent revision log).
 - No code or schema changed in this phase.
-- Secman sub-project proposal: `APPSPACE_SECMAN_SUBPROJECT_PROPOSAL.md` (not confirmed, nothing moved).
+- Secman sub-project proposal: `APPSPACE_SECMAN_SUBPROJECT_PROPOSAL.md` (option B and S1 to S3 confirmed 18 Dec 2026;
+  nothing moved yet, the move is step 7).
+- F3 fix committed in causeway-core `0d0f303`. Load measurement not yet run.
