@@ -11,6 +11,8 @@
 --   reason         why the change is needed (non-empty)
 --   appspace       target appspace UUID (confirm the slug first; runbook step 2)
 --   expected_rows  the row count the fix must change; any other count is rolled back
+--   directory_schema  optional; the appspace directory schema (default appspaces_directory; must match
+--                  indeftly.appspace.directory.schema)
 --
 -- Example:
 --   psql -X -h <host> -U appuser_migrator -d simplemultitenancy \
@@ -19,13 +21,18 @@
 --     -v new_name='Corrected Name' -v row_id=42 \
 --     -f break-glass-fix.sql
 
+\if :{?directory_schema}
+\else
+\set directory_schema appspaces_directory
+\endif
+
 BEGIN;
 
 -- Session context for this transaction only. The migrator policy also needs an INTENT row (written next).
 SELECT set_config('app.current_appspace', :'appspace', true);
 
 -- 1. INTENT row, written before the fix. The migrator policy rejects every break-glass row access without it.
-INSERT INTO appspaces_control.break_glass_audit
+INSERT INTO :"directory_schema".break_glass_audit
        (operator, action, reason, appspace_id, statement_or_ticket, outcome)
 VALUES (:'operator', 'BREAK_GLASS_SQL', :'reason', :'appspace', :'ticket', 'INTENT');
 
@@ -42,7 +49,7 @@ SELECT count(*) AS n FROM changed \gset
 SELECT (:n = :expected_rows)::text AS ok \gset
 \if :ok
     -- 4. APPLIED row, with the count, before COMMIT.
-    INSERT INTO appspaces_control.break_glass_audit
+    INSERT INTO :"directory_schema".break_glass_audit
            (operator, action, reason, appspace_id, statement_or_ticket, outcome, rows_affected)
     VALUES (:'operator', 'BREAK_GLASS_SQL', :'reason', :'appspace', :'ticket', 'APPLIED', :n);
     COMMIT;

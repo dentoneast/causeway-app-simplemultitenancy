@@ -1,4 +1,8 @@
 \set ON_ERROR_STOP on
+\if :{?directory_schema}
+\else
+\set directory_schema appspaces_directory
+\endif
 --
 -- 05-rls-isolation-test.sql
 --
@@ -7,15 +11,15 @@
 -- so no test rows remain.
 --
 -- Required psql variables: runtime_role.
--- Requires the appspace slugs 'appspace000' (the default appspace) and 'beta' to exist in appspaces_control.appspace_registry.
+-- Requires the appspace slugs 'appspace000' (the default appspace) and 'beta' to exist in :"directory_schema".appspace_registry.
 -- A failed check raises an exception; psql stops with a non-zero exit status (ON_ERROR_STOP).
 --
 
 BEGIN;
 
 -- Resolve both appspaces through the runtime role's allowed path (EXECUTE on func_resolve_appspace only).
-SELECT appspace_id::text AS a FROM appspaces_control.func_resolve_appspace('appspace000') \gset
-SELECT appspace_id::text AS b FROM appspaces_control.func_resolve_appspace('beta') \gset
+SELECT appspace_id::text AS a FROM :"directory_schema".func_resolve_appspace('appspace000') \gset
+SELECT appspace_id::text AS b FROM :"directory_schema".func_resolve_appspace('beta') \gset
 -- Pass the ids into the DO block through custom settings (psql does not substitute inside $$ ... $$).
 SELECT set_config('rlstest.a', :'a', false) AS a_set, set_config('rlstest.b', :'b', false) AS b_set;
 

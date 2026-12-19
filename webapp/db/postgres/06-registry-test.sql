@@ -17,8 +17,16 @@
 
 BEGIN;
 
+-- Registry names below are unqualified and resolve through search_path, set here to the directory schema.
+-- directory_schema: default appspaces_directory; must match indeftly.appspace.directory.schema.
+\if :{?directory_schema}
+\else
+\set directory_schema appspaces_directory
+\endif
+SELECT set_config('search_path', :'directory_schema' || ', public', true) \g /dev/null
+
 -- ---------------------------------------------------------------------------------------------------------------
--- A. Registry writes, as the migrator (owner of appspaces_control).
+-- A. Registry writes, as the migrator (owner of the directory schema).
 -- ---------------------------------------------------------------------------------------------------------------
 SET ROLE :"migrator_role";
 
@@ -26,7 +34,7 @@ DO $a$
 DECLARE
     v_s text;
 BEGIN
-    INSERT INTO appspaces_control.appspace_registry (appspace_id, slug, display_name, status) VALUES
+    INSERT INTO appspace_registry (appspace_id, slug, display_name, status) VALUES
         ('00000000-0000-0000-0000-000000000a01', 'p7-one', 'P7 one', 'ACTIVE'),
         ('00000000-0000-0000-0000-000000000a02', 'p7-two', 'P7 two', 'ACTIVE'),
         ('00000000-0000-0000-0000-000000000a03', 'p7-off', 'P7 suspended', 'SUSPENDED'),
@@ -34,7 +42,7 @@ BEGIN
 
     -- A1. Duplicate slug is rejected.
     BEGIN
-        INSERT INTO appspaces_control.appspace_registry (appspace_id, slug, display_name)
+        INSERT INTO appspace_registry (appspace_id, slug, display_name)
         VALUES ('00000000-0000-0000-0000-000000000a05', 'p7-one', 'Dup slug');
         RAISE EXCEPTION 'FAIL A1: duplicate slug accepted';
     EXCEPTION WHEN unique_violation THEN
@@ -43,7 +51,7 @@ BEGIN
 
     -- A2. Duplicate appspace_id is rejected.
     BEGIN
-        INSERT INTO appspaces_control.appspace_registry (appspace_id, slug, display_name)
+        INSERT INTO appspace_registry (appspace_id, slug, display_name)
         VALUES ('00000000-0000-0000-0000-000000000a01', 'p7-new', 'Dup id');
         RAISE EXCEPTION 'FAIL A2: duplicate appspace_id accepted';
     EXCEPTION WHEN unique_violation THEN
@@ -53,7 +61,7 @@ BEGIN
     -- A3. Slugs with upper case, spaces, dots, underscores, or a leading or trailing hyphen are rejected by CHECK.
     FOREACH v_s IN ARRAY ARRAY['Acme', 'my app', '-acme', 'acme-', 'a_b', 'acme.corp'] LOOP
         BEGIN
-            INSERT INTO appspaces_control.appspace_registry (appspace_id, slug, display_name)
+            INSERT INTO appspace_registry (appspace_id, slug, display_name)
             VALUES (gen_random_uuid(), v_s, 'Bad slug');
             RAISE EXCEPTION 'FAIL A3: slug % accepted', v_s;
         EXCEPTION WHEN check_violation THEN
@@ -63,14 +71,14 @@ BEGIN
     RAISE NOTICE 'PASS A3: six invalid slugs rejected by CHECK';
 
     -- A4. Boundary slugs that match the pattern are accepted.
-    INSERT INTO appspaces_control.appspace_registry (appspace_id, slug, display_name) VALUES
+    INSERT INTO appspace_registry (appspace_id, slug, display_name) VALUES
         ('00000000-0000-0000-0000-000000000a06', 'a', 'One letter'),
         ('00000000-0000-0000-0000-000000000a07', 'a-b-c', 'Hyphenated');
     RAISE NOTICE 'PASS A4: one-letter and hyphenated slugs accepted';
 
     -- A5. Unknown status is rejected by CHECK.
     BEGIN
-        INSERT INTO appspaces_control.appspace_registry (appspace_id, slug, display_name, status)
+        INSERT INTO appspace_registry (appspace_id, slug, display_name, status)
         VALUES ('00000000-0000-0000-0000-000000000a08', 'p7-bogus', 'Bad status', 'BOGUS');
         RAISE EXCEPTION 'FAIL A5: unknown status accepted';
     EXCEPTION WHEN check_violation THEN
@@ -79,7 +87,7 @@ BEGIN
 
     -- A6. Unknown plan code is rejected by the foreign key.
     BEGIN
-        INSERT INTO appspaces_control.appspace_registry (appspace_id, slug, display_name, plan_code)
+        INSERT INTO appspace_registry (appspace_id, slug, display_name, plan_code)
         VALUES ('00000000-0000-0000-0000-000000000a09', 'p7-noplan', 'No plan', 'NO_SUCH_PLAN');
         RAISE EXCEPTION 'FAIL A6: unknown plan code accepted';
     EXCEPTION WHEN foreign_key_violation THEN
@@ -101,21 +109,21 @@ DECLARE
     v_stat text;
 BEGIN
     -- B1. Resolution returns the row for an existing slug.
-    SELECT count(*), max(status) INTO n, v_stat FROM appspaces_control.func_resolve_appspace('p7-one');
+    SELECT count(*), max(status) INTO n, v_stat FROM func_resolve_appspace('p7-one');
     IF n <> 1 OR v_stat <> 'ACTIVE' THEN
         RAISE EXCEPTION 'FAIL B1: resolve p7-one returned % row(s), status %', n, v_stat;
     END IF;
     RAISE NOTICE 'PASS B1: resolve of an existing slug returns its row';
 
     -- B2. Resolution returns no rows for an unknown slug.
-    SELECT count(*) INTO n FROM appspaces_control.func_resolve_appspace('no-such-slug');
+    SELECT count(*) INTO n FROM func_resolve_appspace('no-such-slug');
     IF n <> 0 THEN
         RAISE EXCEPTION 'FAIL B2: resolve of unknown slug returned % row(s)', n;
     END IF;
     RAISE NOTICE 'PASS B2: resolve of an unknown slug returns no rows';
 
     -- B3. Resolution returns non-ACTIVE statuses too; the application refuses them (AppspaceAccessGate_Test).
-    SELECT max(status) INTO v_stat FROM appspaces_control.func_resolve_appspace('p7-off');
+    SELECT max(status) INTO v_stat FROM func_resolve_appspace('p7-off');
     IF v_stat <> 'SUSPENDED' THEN
         RAISE EXCEPTION 'FAIL B3: resolve p7-off returned status %', v_stat;
     END IF;
@@ -123,26 +131,26 @@ BEGIN
 
     -- B4-B7. Direct access to the registry table is denied for every DML verb.
     BEGIN
-        PERFORM 1 FROM appspaces_control.appspace_registry;
+        PERFORM 1 FROM appspace_registry;
         RAISE EXCEPTION 'FAIL B4: runtime SELECT on registry allowed';
     EXCEPTION WHEN insufficient_privilege THEN
         RAISE NOTICE 'PASS B4: runtime SELECT on registry denied';
     END;
     BEGIN
-        INSERT INTO appspaces_control.appspace_registry (appspace_id, slug, display_name)
+        INSERT INTO appspace_registry (appspace_id, slug, display_name)
         VALUES (gen_random_uuid(), 'p7-rt', 'Runtime insert');
         RAISE EXCEPTION 'FAIL B5: runtime INSERT on registry allowed';
     EXCEPTION WHEN insufficient_privilege THEN
         RAISE NOTICE 'PASS B5: runtime INSERT on registry denied';
     END;
     BEGIN
-        UPDATE appspaces_control.appspace_registry SET display_name = 'x' WHERE slug = 'p7-one';
+        UPDATE appspace_registry SET display_name = 'x' WHERE slug = 'p7-one';
         RAISE EXCEPTION 'FAIL B6: runtime UPDATE on registry allowed';
     EXCEPTION WHEN insufficient_privilege THEN
         RAISE NOTICE 'PASS B6: runtime UPDATE on registry denied';
     END;
     BEGIN
-        DELETE FROM appspaces_control.appspace_registry WHERE slug = 'p7-one';
+        DELETE FROM appspace_registry WHERE slug = 'p7-one';
         RAISE EXCEPTION 'FAIL B7: runtime DELETE on registry allowed';
     EXCEPTION WHEN insufficient_privilege THEN
         RAISE NOTICE 'PASS B7: runtime DELETE on registry denied';

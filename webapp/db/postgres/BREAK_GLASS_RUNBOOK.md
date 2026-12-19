@@ -1,5 +1,7 @@
 # Break-glass runbook (PostgreSQL)
 
+> Naming note (18 Dec 2026): the directory schema `appspaces_control` is renamed to `appspaces_directory` (migration `V2026.12.19.10.00`, PostgreSQL only). The text uses the current name. References to the old name are historical (dated 6 to 17 Dec 2026): commits, migration file names, and the SQL Server profile, which is not renamed.
+
 Plan reference: `docs/POSTGRESQL_RLS_MULTIAPPSPACE_PLAN.md`, "Break-glass (open item 7)". Decision: option (i), with
 the controls below. Scope: the PostgreSQL profile only. The SQL Server audit table exists in schema `appspaces_control`
 (confirmed 9 Dec 2026), but this procedure is not written for SQL Server. Deferred gaps on SQL Server: no TRUNCATE
@@ -16,14 +18,14 @@ bypassing the audit table. Each use must:
 
 1. Be initiated by a named DBA. Shared accounts are not allowed.
 2. Be enabled per transaction. The migrator policy on `simple.simpleobject` allows a row only when an `INTENT` row
-   exists in `appspaces_control.break_glass_audit` for the same transaction and appspace.
+   exists in `appspaces_directory.break_glass_audit` for the same transaction and appspace.
 3. Write an audit row (`action = BREAK_GLASS_SQL`, `outcome = INTENT`) before the fix statement runs.
 4. Use the smallest statement that restores service.
 5. Never disable RLS or `FORCE ROW LEVEL SECURITY` on any table.
 
 ## Controls in the database
 
-- `appspaces_control.break_glass_audit` is append-only. The runtime role has no access. The migrator role has SELECT and
+- `appspaces_directory.break_glass_audit` is append-only. The runtime role has no access. The migrator role has SELECT and
   INSERT only. Triggers reject UPDATE, DELETE and TRUNCATE for every role.
 - `break_glass_migrator_policy` on `simple.simpleobject` is the gate. The runtime policy (`appspace_isolation_policy`) is
   unchanged.
@@ -48,7 +50,7 @@ Use a copy of `break-glass-fix.sql` for each incident. Edit only the statement m
 2. **Confirm the appspace.** Look up the slug and UUID with the registry (read-only, run as the migrator):
 
    ```sql
-   SELECT appspace_id, slug, status FROM appspaces_control.appspace_registry WHERE slug = '<slug>';
+   SELECT appspace_id, slug, status FROM appspaces_directory.appspace_registry WHERE slug = '<slug>';
    ```
 
    Stop if no row or more than one row comes back.
@@ -72,7 +74,7 @@ Use a copy of `break-glass-fix.sql` for each incident. Edit only the statement m
 
    ```sql
    SELECT occurred_at, operator, outcome, rows_affected, statement_or_ticket
-   FROM appspaces_control.break_glass_audit
+   FROM appspaces_directory.break_glass_audit
    WHERE statement_or_ticket = '<ticket>'
    ORDER BY id;
    ```
@@ -86,7 +88,7 @@ Use a copy of `break-glass-fix.sql` for each incident. Edit only the statement m
 
 - `ALTER TABLE ... DISABLE ROW LEVEL SECURITY`, `NO FORCE ROW LEVEL SECURITY`, or any change to a policy as part of a fix.
 - `SET ROLE` to the runtime role, or any role change.
-- Editing, deleting or truncating `appspaces_control.break_glass_audit`. The triggers reject it. Do not try to get
+- Editing, deleting or truncating `appspaces_directory.break_glass_audit`. The triggers reject it. Do not try to get
   around them.
 - Setting `app.current_appspace` in a session that is not part of a break-glass transaction. This does not open access
   on its own, but it must not be used.
@@ -113,7 +115,7 @@ Record the review date, reviewer and outcome in the plan's revision log.
 
 ```sql
 SELECT occurred_at, operator, outcome, rows_affected, statement_or_ticket
-FROM appspaces_control.break_glass_audit
+FROM appspaces_directory.break_glass_audit
 WHERE action = 'BREAK_GLASS_SQL' AND occurred_at >= now() - interval '1 month'
 ORDER BY occurred_at;
 ```

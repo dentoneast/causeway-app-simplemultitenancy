@@ -1,4 +1,8 @@
 \set ON_ERROR_STOP on
+\if :{?directory_schema}
+\else
+\set directory_schema appspaces_directory
+\endif
 --
 -- 04-verify.sql
 --
@@ -24,7 +28,7 @@ SELECT n.nspname AS schema,
        has_schema_privilege(:'runtime_role', n.nspname, 'USAGE') AS runtime_usage,
        has_schema_privilege(:'runtime_role', n.nspname, 'CREATE') AS runtime_create
 FROM pg_namespace n
-WHERE n.nspname IN ('public', 'simple', 'appspaces_control', 'causewayextsecman', 'causewayextaudittrail',
+WHERE n.nspname IN ('public', 'simple', :'directory_schema', 'causewayextsecman', 'causewayextaudittrail',
                     'causewayextcommandlog', 'causewayextexecutionlog',
                     'causewayextexecutionoutbox', 'causewayextsessionlog')
 ORDER BY n.nspname;
@@ -36,26 +40,26 @@ WHERE grantee = :'runtime_role'
 GROUP BY table_schema, table_name
 ORDER BY table_schema, table_name;
 
-\echo '--- appspace registry (runtime: no table access; EXECUTE on appspaces_control.func_resolve_appspace only)'
-SELECT has_table_privilege(:'runtime_role', 'appspaces_control.appspace_registry', 'SELECT') AS registry_select,
-       has_table_privilege(:'runtime_role', 'appspaces_control.appspace_registry', 'INSERT') AS registry_insert,
-       has_table_privilege(:'runtime_role', 'appspaces_control.appspace_registry', 'UPDATE') AS registry_update,
-       has_table_privilege(:'runtime_role', 'appspaces_control.appspace_registry', 'DELETE') AS registry_delete,
-       has_function_privilege(:'runtime_role', 'appspaces_control.func_resolve_appspace(text)', 'EXECUTE') AS resolve_execute;
+\echo '--- appspace registry (runtime: no table access; EXECUTE on func_resolve_appspace in the directory schema only)'
+SELECT has_table_privilege(:'runtime_role', :'directory_schema' || '.appspace_registry', 'SELECT') AS registry_select,
+       has_table_privilege(:'runtime_role', :'directory_schema' || '.appspace_registry', 'INSERT') AS registry_insert,
+       has_table_privilege(:'runtime_role', :'directory_schema' || '.appspace_registry', 'UPDATE') AS registry_update,
+       has_table_privilege(:'runtime_role', :'directory_schema' || '.appspace_registry', 'DELETE') AS registry_delete,
+       has_function_privilege(:'runtime_role', :'directory_schema' || '.func_resolve_appspace(text)', 'EXECUTE') AS resolve_execute;
 
 \echo '--- break-glass audit (runtime: no access; migrator: SELECT, INSERT only; no UPDATE, DELETE, TRUNCATE)'
-SELECT has_table_privilege(:'runtime_role', 'appspaces_control.break_glass_audit', 'SELECT') AS audit_runtime_select,
-       has_table_privilege(:'runtime_role', 'appspaces_control.break_glass_audit', 'INSERT') AS audit_runtime_insert,
-       has_table_privilege(:'migrator_role', 'appspaces_control.break_glass_audit', 'SELECT') AS audit_migrator_select,
-       has_table_privilege(:'migrator_role', 'appspaces_control.break_glass_audit', 'INSERT') AS audit_migrator_insert,
-       has_table_privilege(:'migrator_role', 'appspaces_control.break_glass_audit', 'UPDATE') AS audit_migrator_update,
-       has_table_privilege(:'migrator_role', 'appspaces_control.break_glass_audit', 'DELETE') AS audit_migrator_delete,
-       has_table_privilege(:'migrator_role', 'appspaces_control.break_glass_audit', 'TRUNCATE') AS audit_migrator_truncate;
+SELECT has_table_privilege(:'runtime_role', :'directory_schema' || '.break_glass_audit', 'SELECT') AS audit_runtime_select,
+       has_table_privilege(:'runtime_role', :'directory_schema' || '.break_glass_audit', 'INSERT') AS audit_runtime_insert,
+       has_table_privilege(:'migrator_role', :'directory_schema' || '.break_glass_audit', 'SELECT') AS audit_migrator_select,
+       has_table_privilege(:'migrator_role', :'directory_schema' || '.break_glass_audit', 'INSERT') AS audit_migrator_insert,
+       has_table_privilege(:'migrator_role', :'directory_schema' || '.break_glass_audit', 'UPDATE') AS audit_migrator_update,
+       has_table_privilege(:'migrator_role', :'directory_schema' || '.break_glass_audit', 'DELETE') AS audit_migrator_delete,
+       has_table_privilege(:'migrator_role', :'directory_schema' || '.break_glass_audit', 'TRUNCATE') AS audit_migrator_truncate;
 
 \echo '--- break-glass triggers (both must exist and be enabled)'
 SELECT tgname, tgenabled
 FROM pg_trigger
-WHERE tgrelid = 'appspaces_control.break_glass_audit'::regclass
+WHERE tgrelid = (:'directory_schema' || '.break_glass_audit')::regclass
   AND NOT tgisinternal
 ORDER BY tgname;
 

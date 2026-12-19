@@ -1,5 +1,7 @@
 # PostgreSQL row-level security and EclipseLink multi-appspace plan
 
+> Naming note (18 Dec 2026): the directory schema `appspaces_control` is renamed to `appspaces_directory` (migration `V2026.12.19.10.00`, PostgreSQL only). The text uses the current name. References to the old name are historical (dated 6 to 17 Dec 2026): commits, migration file names, and the SQL Server profile, which is not renamed.
+
 ## Task
 
 Enable PostgreSQL row-level security (RLS) for the `causeway-app-simplemultitenancy` webapp, using EclipseLink
@@ -150,9 +152,9 @@ decision and is not made by this change (see "Making the schema dynamic").
   support). Role creation and rename verification stay open because the postgres volume predates the init fix and
   its init scripts were skipped. Basic auth and the endpoint prefix stay open (see "Resolved open items").
 - Registry moved to its own schema (6 Dec 2026, migration `V2026.12.06.10.05__move_appspace_registry_to_appspaces_control.sql`).
-  `appspace_registry` and `func_resolve_appspace` now live in `appspaces_control`, separate from tenant tables in `simple`.
+  `appspace_registry` and `func_resolve_appspace` now live in `appspaces_directory`, separate from tenant tables in `simple`.
   Earlier phase text still says `simple.appspace_registry` and `simple.func_resolve_appspace`; read those as
-  `appspaces_control.appspace_registry` and `appspaces_control.func_resolve_appspace`. The scripts
+  `appspaces_directory.appspace_registry` and `appspaces_directory.func_resolve_appspace`. The scripts
   (`03-grants.sql`, `04-verify.sql`, `appspace-provision.sql`, `db/postgres/README.md`) are updated.
   Verified in a rolled-back transaction on the running database: the foreign key from `simple.simpleobject` follows the
   table; the default row (slug `default` at the time) reads `ACTIVE` and `SHARED`; `appuser_runtime` resolves the slug and cannot read the table.
@@ -172,7 +174,7 @@ decision and is not made by this change (see "Making the schema dynamic").
 
 - 9 Dec 2026: break-glass built under option (i), with the controls in "Break-glass (open item 7)". Decisions: (a) gated
   migrator policy `break_glass_migrator_policy` on `simple.simpleobject`, which passes only with an INTENT audit row for
-  the same transaction and appspace; (b) audit table `appspaces_control.break_glass_audit`, append-only (no runtime
+  the same transaction and appspace; (b) audit table `appspaces_directory.break_glass_audit`, append-only (no runtime
   access, migrator SELECT and INSERT only, triggers reject UPDATE, DELETE and TRUNCATE); (c) the audit table applies to
   both PostgreSQL and SQL Server. Break-glass is defined in the runbook. Files: migrations `V2026.12.09.10.00` (both
   profiles) and `V2026.12.09.10.05` (PostgreSQL), `webapp/db/postgres/break-glass-fix.sql`,
@@ -205,7 +207,7 @@ decision and is not made by this change (see "Making the schema dynamic").
     A locked user was not tested live, because no locked user exists. The bearer settings come from the shell
     environment, not from `.env`.
   - Step 4 (datasource split): the app connects as `appuser_runtime` and Flyway runs as `appuser_migrator`
-    (`spring.flyway.user`). `03-grants.sql` step 8 hands ownership of the tenant schemas, `appspaces_control`,
+    (`spring.flyway.user`). `03-grants.sql` step 8 hands ownership of the tenant schemas, `appspaces_directory`,
     `public.sequence` and `flyway_schema_history` to the migrator. Migration
     `V2026.12.09.10.10__grant_public_sequence_runtime.sql` was installed as the migrator (success). Isolation probe as
     the runtime role, in a rolled-back transaction: each appspace sees only its own row, and an empty context sees none.
@@ -239,7 +241,7 @@ decision and is not made by this change (see "Making the schema dynamic").
 - 12 Dec 2026: Phase 4C (appspace entitlements) added after Phase 4B. It covers the plan catalogue, `valid_until` and
   `grace_days` on the registry, bind-path enforcement (PENDING, grace, expiry), limits off by default, and the
   provisioning generator. Commits `443ef6b`, `0933c62`, `424eb9b` and `05ae360`. Corrected the resolver references:
-  the bind path calls `appspaces_control.func_check_access`, and `func_resolve_appspace` lives in `appspaces_control`.
+  the bind path calls `appspaces_directory.func_check_access`, and `func_resolve_appspace` lives in `appspaces_directory`.
   Gap recorded: grace and expiry are enforced on bearer paths only; cookie and session access is not yet gated.
 - 12 Dec 2026: Phase 4B step 2 (identity mapping) done for the pilot. Decision: `username` is the stable column, matched
   exactly against the unique Secman column. `external_subject` is deferred to an external IdP (open item 2). Code change:
@@ -517,7 +519,7 @@ token. The presentation layer does not share server-side sessions.
    user's memberships, or carries no appspace at all.
 2. To work in an appspace, the client calls the exchange endpoint, for example
    `POST /api/v1/appspaces/{slug}/token` (token exchange, RFC 8693). The server resolves the slug with
-   `appspaces_control.func_resolve_appspace`, checks membership, refuses `SUSPENDED`, `ARCHIVED` and non-`ACTIVE`
+   `appspaces_directory.func_resolve_appspace`, checks membership, refuses `SUSPENDED`, `ARCHIVED` and non-`ACTIVE`
    appspaces, and returns a short-lived token with one `appspace_id` claim holding the verified UUID.
 3. Every API request uses that token. The server verifies the signature, checks the claim against the membership
    table (see Identity and token integration, step 4), and passes the UUID to the phase 5 hook.
@@ -532,7 +534,7 @@ do not carry authority.
 `/api/v1/appspaces/{slug}/simpleobjects`, with a token that lists the appspaces the user may use. The path is the
 selector and the token list is the authority. A path slug not in the list returns 403, and an unknown slug returns
 404. Use this only where one client view must show data across several appspaces, or where readable, cacheable
-URLs matter more than token simplicity. The exchange still resolves the slug through `appspaces_control.func_resolve_appspace`.
+URLs matter more than token simplicity. The exchange still resolves the slug through `appspaces_directory.func_resolve_appspace`.
 
 **Rejected for REST clients:**
 
@@ -911,7 +913,7 @@ is not in the repository. Bearer settings come from a compose override file in `
   "2 entries of Simple Object"; B (beta) returned 200 with "1 Simple Object"; A again returned 200 with "2 entries".
   The counts match the seed. Names were not extracted from the body.
 - Default config after the check (12 Dec): bearer `/restful/user` 401, Basic `/restful/user` 401, `/wicket/` 404.
-- Audit: `appspaces_control.access_audit` has GRANTED and REFUSED rows for each path, with reasons `granted`, `no
+- Audit: `appspaces_directory.access_audit` has GRANTED and REFUSED rows for each path, with reasons `granted`, `no
   membership`, `appspace not active`, `user unknown or locked`, and `bearer token missing or invalid`.
 - Debug logging was enabled for one restart to find the GraphQL cause, then removed. The override was restored to its
   bearer settings and the app was then started with the default compose config. A bearer on the default config returns 401.
@@ -960,7 +962,7 @@ blast radius is not acceptable.
 
 **A2 result (12 Dec 2026, pilot). Built, committed (`feaae09`), and run live once over HTTP (13 Dec 2026).**
 - `AdminAppspaceSelectPage` at `/wicket/admin/appspace` lists the operator's own memberships
-  (`AppspaceAccessStore.memberships`, backed by `appspaces_control.func_list_memberships`). Choosing one calls
+  (`AppspaceAccessStore.memberships`, backed by `appspaces_directory.func_list_memberships`). Choosing one calls
   `AdminAppspaceSelection.select`, which re-checks the user, the membership and ACTIVE status on the server. The
   client's value is never trusted. The choice is stored as the Wicket session attribute
   `indeftly.appspace.admin.selectedAppspace` (`AdminAppspaceSelection.Selected`). "Clear" removes it.
@@ -1120,7 +1122,7 @@ Plans, expiry and grace, so an appspace can be limited or billed by plan. Enforc
 application code (`AppspaceAccessGate`). Commits: `443ef6b` (migration, gate, filter, tests), `0933c62` (generator and
 plan-change script), `424eb9b` (db README and recipe), `05ae360` (verify template checks `func_check_access`).
 
-- **Schema** (`V2026.12.12.10.00__add_appspace_plan_expiry_and_grace.sql`): `appspaces_control.appspace_plan` with
+- **Schema** (`V2026.12.12.10.00__add_appspace_plan_expiry_and_grace.sql`): `appspaces_directory.appspace_plan` with
   `plan_code`, `display_name`, `max_users`, `max_records` (NULL = unlimited) and `active`. Seeded `INTERNAL`, `TRIAL`
   and `STANDARD`. The runtime role has no access to it. The registry gets `plan_code` (default `INTERNAL`),
   `valid_until` (timestamptz, NULL = no expiry) and `grace_days` (default 14, 0 to 365).
@@ -1199,7 +1201,7 @@ plan-change script), `424eb9b` (db README and recipe), `05ae360` (verify templat
    the database.
 6. Spring wiring: the app datasource uses `appuser_runtime`. Flyway uses `appuser_migrator` through
    `spring.flyway.user` and `spring.flyway.password`. The registry resolver uses the runtime role through
-   `appspaces_control.func_check_access` only (Phase 4C). The runtime role has no direct access to the registry,
+   `appspaces_directory.func_check_access` only (Phase 4C). The runtime role has no direct access to the registry,
    memberships or plan tables.
 
 ### Phase 6: Docker deployment — DONE, 100% (18 Dec 2026)
@@ -1284,7 +1286,7 @@ below is decided yet. They build on phases 4 and 5.
      backend-for-frontend instead.
 
 2. **Appspace token exchange.** `POST /api/v1/appspaces/{slug}/token` resolves the slug with
-   `appspaces_control.func_resolve_appspace`, checks membership (step 3), refuses `SUSPENDED`, `ARCHIVED` and non-`ACTIVE`
+   `appspaces_directory.func_resolve_appspace`, checks membership (step 3), refuses `SUSPENDED`, `ARCHIVED` and non-`ACTIVE`
    appspaces, and returns an access token with the claim `appspace_id` (the verified UUID) and the membership
    version (step 5). The exchange is the only place where a slug becomes a UUID. The audit row (step 8) is written
    for every exchange, granted or refused.
@@ -1302,7 +1304,7 @@ below is decided yet. They build on phases 4 and 5.
 5. **Revocation.** Removing a membership or suspending an appspace must take effect within one access-token
    lifetime (about 5 to 15 minutes), and immediately where the per-request lookup is used. Refresh-token rotation
    stops a removed user from renewing. The membership version is checked on each request, so a changed version
-   forces a new exchange. Suspended appspaces are also refused at exchange time by `appspaces_control.func_resolve_appspace`.
+   forces a new exchange. Suspended appspaces are also refused at exchange time by `appspaces_directory.func_resolve_appspace`.
 
 6. **Switching appspaces.** The client calls the exchange endpoint for the target appspace and receives a new
    token. Each token is scoped to one appspace. Switching never happens implicitly from a URL or a header alone.
@@ -1436,7 +1438,7 @@ Effects on the rest of the design:
   the table migrations become per-schema.
 - **Grants:** `03-grants.sql` and the default privileges would apply per schema.
 - **RLS:** redundant inside a per-appspace schema, but cheap defence in depth. Keep it.
-- **Registry and resolver:** `appspaces_control.appspace_registry` and `appspaces_control.func_resolve_appspace` sit in
+- **Registry and resolver:** `appspaces_directory.appspace_registry` and `appspaces_directory.func_resolve_appspace` sit in
   their own schema, not in the tenant schema (see "Decisions this creates"). The registry would record each appspace's schema name. That name becomes an SQL identifier, so it must be validated
   against an allow-list pattern before use.
 - **Provisioning:** `appspace-provision.sql` would also create the schema and run its migrations.
@@ -1457,7 +1459,7 @@ Requirements from the user (7 Dec 2026):
   `V2026.12.06.10.00__add_storage_kind_appspace_registry.sql`). Allowed values: `SHARED`, `SCHEMA`, `DATABASE`.
   Only `SHARED` is used by the application.
 - Registry location: option 1, a separate schema in the same database, is the recommendation and is implemented (6 Dec 2026).
-  The schema is `appspaces_control`, which keeps control-plane data apart from the tenant tables in `simple`.
+  The schema is `appspaces_directory`, which keeps control-plane data apart from the tenant tables in `simple`.
   The migrator owns it. The runtime role has `USAGE` and `EXECUTE` on the resolve function only. Option 2 (a separate
   database) is not chosen; it would need a second datasource, a second Flyway history and cross-database provisioning.
 - If a per-database option is ever needed, the `@Table` schema constant and the single `DataSource` are the two
@@ -1588,7 +1590,7 @@ is accepted as a standing risk, on these conditions:
   the review cadence below and for this acceptance. The owner is a role to be filled when needed (17 Dec 2026). The
   named person who uses this login must be recorded here before production go-live. Dev and pilot use may proceed without it.
 - **Review cadence (decided 16 Dec 2026):** monthly. The owner reviews every `BREAK_GLASS_SQL` row in
-  `appspaces_control.break_glass_audit`, and each ticket behind it, using the query in the runbook ("Owner review"). The
+  `appspaces_directory.break_glass_audit`, and each ticket behind it, using the query in the runbook ("Owner review"). The
   review is logged in the plan with the date, reviewer and outcome.
 - **Approver role (reserved name, not created):** `approle_approver`. It is the role an option (ii) approval step would
   use. No migration creates it, and no code reads it. Creating it is part of the decision to move to option (ii).
@@ -1599,7 +1601,7 @@ is accepted as a standing risk, on these conditions:
 
 **Required controls for the emergency DBA route:**
 - Run as the migrator role, with a written reason, the appspace UUID and slug, and the ticket or incident reference.
-- Record each action in the append-only audit table (`appspaces_control.break_glass_audit`, identity section step 8)
+- Record each action in the append-only audit table (`appspaces_directory.break_glass_audit`, identity section step 8)
   with the named DBA as operator (not a shared account), action `BREAK_GLASS_SQL`, and the reason. The INTENT row is
   written in the same transaction as the fix. The migrator policy requires it, so this is enforced, not optional.
 - Keep the change to the smallest statement that fixes the problem. Do not disable RLS or `FORCE` as part of the fix.
@@ -1630,7 +1632,7 @@ The migrator policy covers `simple.simpleobject` only. The runbook and this sect
 - Appspace source: closed in phase 4. The scoped access token is adopted, and the path option is kept for
   multi-appspace views (phase 4).
 - Registry schema location (6 Dec 2026): option 1 (separate schema, same database) is chosen and implemented as
-  `appspaces_control`. Evidence: the rolled-back transaction test described in the revision log. The "storage model"
+  `appspaces_directory`. Evidence: the rolled-back transaction test described in the revision log. The "storage model"
   and "registry" items above are the decisions this creates.
 - Causeway REST authentication (bearer-token support): closed by the running spike (phase 4B, step 1). A filter reads
   the bearer token ahead of Causeway, and a custom `AuthenticationRequest` authenticates it without a password. This

@@ -1,5 +1,7 @@
 # Security and token infrastructure
 
+> Naming note (18 Dec 2026): the directory schema `appspaces_control` is renamed to `appspaces_directory` (migration `V2026.12.19.10.00`, PostgreSQL only). The text uses the current name. References to the old name are historical (dated 6 to 17 Dec 2026): commits, migration file names, and the SQL Server profile, which is not renamed.
+
 Status: as implemented in the `webapp` module, December 2026. Plan reference: `POSTGRESQL_RLS_MULTIAPPSPACE_PLAN.md`, Phase 4B.
 This document describes how clients authenticate, how the app verifies tokens and JWKS, how access is decided, and what a client must send. It contains no secrets. Values in `.env` are not reproduced.
 
@@ -9,7 +11,7 @@ This document describes how clients authenticate, how the app verifies tokens an
 - The app verifies the signature against a **JWKS** (JSON Web Key Set) published by the identity provider (IdP).
 - The token's user must be an **unlocked Secman user**, and that user must have a **membership** in the **appspace** named by the token's `appspace_id` claim.
 - Each request is checked on its own. Nothing is cached per session, so revocation takes effect on the next request.
-- Every decision (granted or refused) is written to `appspaces_control.access_audit`.
+- Every decision (granted or refused) is written to `appspaces_directory.access_audit`.
 - Requests without a valid token are refused (401). Requests from a valid user without access are refused (403).
 - Paths that are neither a client API nor public are refused (404) and audited. Only the paths listed in section 2 are reachable without a token.
 - The Wicket Admin UI is internal only. It returns 404 unless the `ADMIN_UI` profile is active.
@@ -75,10 +77,10 @@ Refusals return `401` with `WWW-Authenticate: Bearer`. The response body does no
 
 1. The user exists in `causewayextsecman.applicationuser` with status `UNLOCKED`. Otherwise: `user unknown or locked`.
 2. The appspace exists. Otherwise: `appspace unknown`.
-3. The user has a row in `appspaces_control.appspace_membership` for that appspace. Otherwise: `no membership`.
+3. The user has a row in `appspaces_directory.appspace_membership` for that appspace. Otherwise: `no membership`.
 4. The appspace status is `ACTIVE`. Otherwise: `appspace not active`.
 
-Access is checked through the SECURITY DEFINER function `appspaces_control.func_check_access`. Audit rows are written through `appspaces_control.func_record_access`.
+Access is checked through the SECURITY DEFINER function `appspaces_directory.func_check_access`. Audit rows are written through `appspaces_directory.func_record_access`.
 
 A refusal from the gate returns `403` with the body `access denied`. The specific reason is not returned, so a client cannot discover which appspaces exist.
 
@@ -88,7 +90,7 @@ Admin UI selection (A2, 12 Dec 2026): the Admin UI has no bearer token. An opera
 `/wicket/admin/appspace`, and the choice is stored in the Wicket session (`indeftly.appspace.admin.selectedAppspace`). The
 server runs checks 1 to 4 again for the chosen appspace on every Admin UI request, through `AdminAppspaceFilter`. If a
 check fails, the selection is removed and the request is audited as REFUSED. The membership list shown on the page comes
-from `appspaces_control.func_list_memberships`, a SECURITY DEFINER function that `appuser_runtime` can execute. The
+from `appspaces_directory.func_list_memberships`, a SECURITY DEFINER function that `appuser_runtime` can execute. The
 runtime role has no direct read on `appspace_membership`. A selected appspace is the third source of the verified
 appspace (after the thread binding and the bearer request attribute).
 
@@ -221,7 +223,7 @@ Test checklist for a new JWKS source:
 
 1. Create the Secman user in `causewayextsecman.applicationuser` (username must equal the token `sub` exactly, case-sensitive), with status `UNLOCKED`.
 2. Grant the Secman roles needed for the actions the user performs, for example `causeway-ext-secman-user` and the module role. Roles are rows in `causewayextsecman.applicationuserroles`.
-3. Add the user to the appspace in `appspaces_control.appspace_membership`. Role values are `APPSPACE_MEMBER` or `APPSPACE_ADMIN`.
+3. Add the user to the appspace in `appspaces_directory.appspace_membership`. Role values are `APPSPACE_MEMBER` or `APPSPACE_ADMIN`.
 4. Check that the appspace is `ACTIVE`.
 
 The script `indeftly/indeftly-appspace/indeftly-appspace-core/db/postgres/membership-grant.sql` covers steps 3 and 4. Steps 1 and 2 are not in that script. See `webapp/db/postgres/README.md`.
@@ -233,7 +235,7 @@ The script `indeftly/indeftly-appspace/indeftly-appspace-core/db/postgres/member
 
 ### Audit
 
-Every granted and refused request is written to `appspaces_control.access_audit`, with:
+Every granted and refused request is written to `appspaces_directory.access_audit`, with:
 
 - the username (null for unidentified requests),
 - the appspace id,

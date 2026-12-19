@@ -71,30 +71,37 @@ SELECT format('GRANT SELECT, INSERT, UPDATE, DELETE ON TABLE public.sequence TO 
 WHERE to_regclass('public.sequence') IS NOT NULL
 \gexec
 
--- 7. Appspace registry (phase 2, moved to schema appspaces_control by V2026.12.06.10.05).
+-- 7. Appspace registry (phase 2, moved to the appspace directory schema by V2026.12.06.10.05; renamed by
+--    V2026.12.19.10.00).
 --    Must run after steps 4 and 5, which would otherwise grant DML on it.
 --    The runtime role has no direct access to the registry or its identity sequence. It resolves slugs
---    through appspaces_control.func_resolve_appspace only.
-SELECT format('ALTER SCHEMA appspaces_control OWNER TO %I', :'migrator_role')
-WHERE to_regnamespace('appspaces_control') IS NOT NULL
+--    through func_resolve_appspace in the directory schema only.
+--    directory_schema: default appspaces_directory; must match indeftly.appspace.directory.schema.
+\if :{?directory_schema}
+\else
+\set directory_schema appspaces_directory
+\endif
+
+SELECT format('ALTER SCHEMA %I OWNER TO %I', :'directory_schema', :'migrator_role')
+WHERE to_regnamespace(:'directory_schema') IS NOT NULL
 \gexec
 
-SELECT format('GRANT USAGE ON SCHEMA appspaces_control TO %I', :'runtime_role')
-WHERE to_regnamespace('appspaces_control') IS NOT NULL
+SELECT format('GRANT USAGE ON SCHEMA %I TO %I', :'directory_schema', :'runtime_role')
+WHERE to_regnamespace(:'directory_schema') IS NOT NULL
 \gexec
 
-SELECT format('REVOKE ALL ON TABLE appspaces_control.appspace_registry FROM %I', :'runtime_role')
-WHERE to_regclass('appspaces_control.appspace_registry') IS NOT NULL
+SELECT format('REVOKE ALL ON TABLE %I.appspace_registry FROM %I', :'directory_schema', :'runtime_role')
+WHERE to_regclass(:'directory_schema' || '.appspace_registry') IS NOT NULL
 \gexec
 
 SELECT format('REVOKE ALL ON SEQUENCE %s FROM %I', seq, :'runtime_role')
-FROM (SELECT CASE WHEN to_regclass('appspaces_control.appspace_registry') IS NOT NULL
-                  THEN pg_get_serial_sequence('appspaces_control.appspace_registry', 'registry_id') END AS seq) s
+FROM (SELECT CASE WHEN to_regclass(:'directory_schema' || '.appspace_registry') IS NOT NULL
+                  THEN pg_get_serial_sequence(:'directory_schema' || '.appspace_registry', 'registry_id') END AS seq) s
 WHERE seq IS NOT NULL
 \gexec
 
-SELECT format('GRANT EXECUTE ON FUNCTION appspaces_control.func_resolve_appspace(text) TO %I', :'runtime_role')
-WHERE to_regprocedure('appspaces_control.func_resolve_appspace(text)') IS NOT NULL
+SELECT format('GRANT EXECUTE ON FUNCTION %I.func_resolve_appspace(text) TO %I', :'directory_schema', :'runtime_role')
+WHERE to_regprocedure(:'directory_schema' || '.func_resolve_appspace(text)') IS NOT NULL
 \gexec
 
 -- 8. Ownership handover to the migrator. Before the split, the application ran as a superuser, so existing
@@ -103,13 +110,13 @@ WHERE to_regprocedure('appspaces_control.func_resolve_appspace(text)') IS NOT NU
 --    Owner changes are not visible to the runtime role's grants, which stay as they are.
 SELECT format('ALTER TABLE %I.%I OWNER TO %I', schemaname, tablename, :'migrator_role')
 FROM pg_tables
-WHERE schemaname IN (SELECT name FROM app_schemas UNION ALL SELECT 'appspaces_control') AND tableowner <> :'migrator_role'
+WHERE schemaname IN (SELECT name FROM app_schemas UNION ALL SELECT :'directory_schema') AND tableowner <> :'migrator_role'
 ORDER BY schemaname, tablename
 \gexec
 
 SELECT format('ALTER SEQUENCE %I.%I OWNER TO %I', schemaname, sequencename, :'migrator_role')
 FROM pg_sequences
-WHERE schemaname IN (SELECT name FROM app_schemas UNION ALL SELECT 'appspaces_control') AND sequenceowner <> :'migrator_role'
+WHERE schemaname IN (SELECT name FROM app_schemas UNION ALL SELECT :'directory_schema') AND sequenceowner <> :'migrator_role'
 ORDER BY schemaname, sequencename
 \gexec
 

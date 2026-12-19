@@ -21,6 +21,7 @@
 #   PG_MIGRATOR_ROLE       default: appuser_migrator
 #   PG_RUNTIME_ROLE        default: appuser_runtime
 #   SQL_DIR                default: this script's folder
+#   INDEFTLY_APPSPACE_DIRECTORY_SCHEMA  default: appspaces_directory; must match indeftly.appspace.directory.schema
 #
 # Note: passwords passed as psql variables are visible to other users via `ps` while psql runs.
 #
@@ -41,10 +42,13 @@ MIGRATOR_ROLE="${PG_MIGRATOR_ROLE:-appuser_migrator}"
 RUNTIME_ROLE="${PG_RUNTIME_ROLE:-appuser_runtime}"
 
 PSQL_OPTS=(-X -q -v ON_ERROR_STOP=1)
+DIRECTORY_SCHEMA="${INDEFTLY_APPSPACE_DIRECTORY_SCHEMA:-appspaces_directory}"
+
 VARS=(
     -v "app_db=$APP_DB"
     -v "migrator_role=$MIGRATOR_ROLE"
     -v "runtime_role=$RUNTIME_ROLE"
+    -v "directory_schema=$DIRECTORY_SCHEMA"
 )
 
 case "$MODE" in

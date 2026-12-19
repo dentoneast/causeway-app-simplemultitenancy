@@ -1,5 +1,7 @@
 # PostgreSQL roles and database scripts
 
+> Naming note (18 Dec 2026): the directory schema `appspaces_control` is renamed to `appspaces_directory` (migration `V2026.12.19.10.00`, PostgreSQL only). The text uses the current name. References to the old name are historical (dated 6 to 17 Dec 2026): commits, migration file names, and the SQL Server profile, which is not renamed.
+
 Creates the PostgreSQL database and two login roles used by the `causeway-app-simpleapp` webapp:
 
 | Role | Purpose | Attributes |
@@ -31,23 +33,24 @@ The appspace control-plane scripts are shared, so they live in the `indeftly-app
 | `appspace-provision.sql`, `appspace-plan-change.sql`, `membership-grant.sql`, `appspace-generate.sh`, `templates/` | `indeftly/indeftly-appspace/indeftly-appspace-core/db/postgres/` | Registry, plan, membership and per-appspace generator |
 | `check-sudo-perspective.sql` | `indeftly/indeftly-appspace/indeftly-appspace-causeway-core/db/postgres/` | Causeway Secman check (reads Secman tables) |
 
-Migrations for the `appspaces_control` schema are in `indeftly-appspace-core/src/main/resources/db/appspace/POSTGRESQL/`. This application applies them through `spring.flyway.locations`, together with its own `db/migration/POSTGRESQL`. Versions are unique across both folders. The attachment of the record limit to `simple.simpleobject` (`V2026.12.17.10.05`) and the Secman job identity stay in this application.
+Migrations for the `appspaces_directory` schema are in `indeftly-appspace-core/src/main/resources/db/appspace/POSTGRESQL/`. This application applies them through `spring.flyway.locations`, together with its own `db/migration/POSTGRESQL`. Versions are unique across both folders. The attachment of the record limit to `simple.simpleobject` (`V2026.12.17.10.05`) and the Secman job identity stay in this application.
 
 ## Appspace registry
 
-The registry (`appspaces_control.appspace_registry`) lives in its own schema, `appspaces_control`, separate from the tenant tables in `simple`. It is created by this application's Flyway migrations (`V2026.12.05.10.00` created it in `simple`, and `V2026.12.06.10.05` moves it), which also seed the default appspace (`00000000-0000-0000-0000-000000000001`). Its slug is `appspace000` (decided 18 Dec 2026; `V2026.12.18.10.00` renamed it from `default`). The slug is a name only: schema per appspace is a separate decision and is not made. An appspace here is the same idea as a tenant.
+The registry (`appspaces_directory.appspace_registry`) lives in its own schema, `appspaces_directory`, separate from the tenant tables in `simple`. It is created by this application's Flyway migrations (`V2026.12.05.10.00` created it in `simple`, and `V2026.12.06.10.05` moves it), which also seed the default appspace (`00000000-0000-0000-0000-000000000001`). Its slug is `appspace000` (decided 18 Dec 2026; `V2026.12.18.10.00` renamed it from `default`). The slug is a name only: schema per appspace is a separate decision and is not made. An appspace here is the same idea as a tenant.
 
-- The runtime role cannot read the registry table. It has `USAGE` on `appspaces_control`. The application checks access with `appspaces_control.func_check_access(username, appspace_id)`, which returns membership, status, `valid_until` and `grace_days`. `appspaces_control.func_resolve_appspace(slug)` resolves a slug to the appspace UUID, status, plan and expiry, and is used by verification.
+- The runtime role cannot read the registry table. It has `USAGE` on `appspaces_directory`. The application checks access with `appspaces_directory.func_check_access(username, appspace_id)`, which returns membership, status, `valid_until` and `grace_days`. `appspaces_directory.func_resolve_appspace(slug)` resolves a slug to the appspace UUID, status, plan and expiry, and is used by verification.
 - `03-grants.sql` revokes the default table grants on the registry, so the runtime role has no access to it. Re-run `grants` after each migration.
-- Provision an appspace as the migrator (the slug is checked against reserved names):
+- Provision an appspace as the migrator. Generate the scripts with `indeftly/indeftly-appspace/indeftly-appspace-core/db/postgres/appspace-generate.sh` (it suggests the next free slug, or take `--slug` to override). Or run the provisioning script directly with the directory schema named (default `appspaces_directory`, must equal `indeftly.appspace.directory.schema`):
 
 ```bash
 PGPASSWORD="$PG_MIGRATOR_PASSWORD" psql -X -h localhost -U appuser_migrator -d simplemultitenancy \
-  -v slug=acme -v display_name='Acme Ltd' -v description='Acme workspace' \
+  -v slug=appspace001 -v display_name='Acme Ltd' -v description='Acme workspace' \
+  -v directory_schema=appspaces_directory \
   -f indeftly/indeftly-appspace/indeftly-appspace-core/db/postgres/appspace-provision.sql
 ```
 
-Slug rules: lowercase letters, digits and hyphens, 1 to 63 characters, no leading or trailing hyphen.
+Slug rules: `appspaceNNN` (the word `appspace` and three digits, for example `appspace001`). The generator enforces this pattern, and the provisioning script refuses reserved slugs (including `appspace000`, the default appspace). Slugs are names only, not schema names (decided 18 Dec 2026). Before 18 Dec 2026 the slug was free-form, and the default appspace was `default`.
 
 ## Order of operations
 
@@ -115,14 +118,16 @@ docker exec -e PG_MIGRATOR_PASSWORD='<migrator password>' \
 `membership-grant.sql` refuses a user with no Secman account. Provision the account first, then grant membership:
 
 ```bash
-psql -v username=alice -v slug=acme -v role=APPSPACE_ADMIN -f indeftly/indeftly-appspace/indeftly-appspace-core/db/postgres/membership-grant.sql
+psql -v username=alice -v slug=appspace001 -v role=APPSPACE_ADMIN -f indeftly/indeftly-appspace/indeftly-appspace-core/db/postgres/membership-grant.sql
 ```
+
+The script takes `-v directory_schema=NAME` when the directory schema is not the default `appspaces_directory`.
 
 Membership alone is not enough for GraphQL. Causeway authorization also needs the user's Secman roles, otherwise `listAll` is hidden and the GraphQL call fails with `DataFetchingException` (`Not authorized to view`). Grant the roles in `causewayextsecman.applicationuserroles`. For a test user, use the same roles as the admin test user: `simple-superuser` and `causeway-ext-secman-user`. These are dev test data, not a production process. Role ids differ per database; look them up by name.
 
 ## Plans, expiry and grace (plan 4C)
 
-Migration `V2026.12.12.10.00` adds `appspaces_control.appspace_plan` (plan codes and optional user and record limits) and, on the registry, `plan_code`, `valid_until` and `grace_days`.
+Migration `V2026.12.12.10.00` adds `appspaces_directory.appspace_plan` (plan codes and optional user and record limits) and, on the registry, `plan_code`, `valid_until` and `grace_days`.
 
 - After `valid_until` the appspace is still readable for `grace_days`. Writes are refused in that period (bearer-protected paths only). After the grace period every request is refused.
 - Plan user limits are enforced by default. `membership-grant.sql` refuses a grant over `max_users`; pass `-v enforce_limits=off` only to report it as a NOTICE. The record limit (`max_records`) is enforced by the database: the function is in `indeftly-appspace-core` (`V2026.12.17.10.00`), and this application attaches it to `simple.simpleobject` (`V2026.12.17.10.05`). Any new tenant table needs the same two triggers.
@@ -132,12 +137,12 @@ Provision an appspace with the generator in `indeftly-appspace-core/db/postgres/
 
 ```bash
 cd indeftly/indeftly-appspace/indeftly-appspace-core/db/postgres
-./appspace-generate.sh --slug acme --display-name 'Acme Ltd' --plan STANDARD \
+./appspace-generate.sh --display-name 'Acme Ltd' --plan STANDARD \
     --grace-days 14 --valid-until 2027-06-30T23:59:59Z \
     --member alice:APPSPACE_ADMIN --member bob
 ```
 
-Then follow `generated/acme/INSTRUCTIONS.md`. Options and validation rules are in the script header. Use `--dry-run` to preview, and `--force` to replace an existing folder. The generated SQL refers to the scripts by relative path, so keep the output folder where it was generated.
+Without `--slug`, the generator reads the registry and uses the next free `appspaceNNN` (it needs `APP_DB`, `PGHOST`, `PGUSER` and `psql`). Pass `--slug appspace001` to choose the slug; it is checked against the same pattern and reserved list. Then follow `generated/<slug>/INSTRUCTIONS.md`. Options and validation rules are in the script header. Use `--dry-run` to preview, and `--force` to replace an existing folder. The generated SQL refers to the scripts by relative path, so keep the output folder where it was generated.
 
 ## Notes
 

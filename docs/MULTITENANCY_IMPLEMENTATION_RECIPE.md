@@ -1,5 +1,7 @@
 # Multitenancy implementation recipe (Causeway, PostgreSQL RLS, appspaces)
 
+> Naming note (18 Dec 2026): the directory schema `appspaces_control` is renamed to `appspaces_directory` (migration `V2026.12.19.10.00`, PostgreSQL only). The text uses the current name. References to the old name are historical (dated 6 to 17 Dec 2026): commits, migration file names, and the SQL Server profile, which is not renamed.
+
 ## Status of this document
 
 This recipe is based on the `causeway-app-simplemultitenancy` webapp. It is a living document. It is updated as
@@ -43,8 +45,8 @@ Not in scope for this recipe: SQL Server TRUNCATE triggers and role split (defer
 |---|---|---|
 | Shared schema with `appspace_id` and RLS is the default storage model | Plan, "Tenancy storage model" (analysis `9e0a498`) | Done (Phase 3, `2a27781`) |
 | Per-appspace schema and per-appspace database are options, not built | Plan, "Tenancy storage model" | Not built |
-| Registry of appspaces is in `appspaces_control`, not in the application schema | `49e7a55` (6 Dec 2026) | Done |
-| Runtime resolves an appspace only through `appspaces_control.func_resolve_appspace(slug)` and checks access only through `appspaces_control.func_check_access(username, appspace_id)` | Plan, Phase 2, Phase 4C and Phase 7 | Done |
+| Registry of appspaces is in `appspaces_directory`, not in the application schema | `49e7a55` (6 Dec 2026) | Done |
+| Runtime resolves an appspace only through `appspaces_directory.func_resolve_appspace(slug)` and checks access only through `appspaces_directory.func_check_access(username, appspace_id)` | Plan, Phase 2, Phase 4C and Phase 7 | Done |
 | Appspace is taken from a scoped access token (path option kept for multi-appspace views, header option rejected) | Plan, Phase 4 (decision record, no code) | Decided; token issuance (exchange endpoint) not built |
 | Causeway authority is not changed. Membership is checked by the bridge; Secman permissions still apply globally | Plan, Phase 4B | Pilot done (step 5 `AppspaceAuthorizor`; appspace roles deferred for the pilot) |
 | Admin UI (Wicket) is disabled for client deployments and enabled only with the `ADMIN_UI` Spring profile | `34420b4`, `0ea20fe`, `33ba497` | Done |
@@ -76,7 +78,7 @@ Each phase lists the files, the verification, and the commit where it was done. 
   `V2026.12.06.10.05__move_appspace_registry_to_appspaces_control.sql`; `indeftly/indeftly-appspace/indeftly-appspace-core/db/postgres/appspace-provision.sql`.
 - Registry columns: `appspace_id` (UUID), display name, URL-safe unique `slug` (a `CHECK` rejects uppercase, spaces and
   a leading hyphen), status (`ACTIVE`, `SUSPENDED`, `ARCHIVED`), and `storage_kind`.
-- The registry lives in `appspaces_control`. The runtime role may only `EXECUTE` `func_check_access` and `func_resolve_appspace`.
+- The registry lives in `appspaces_directory`. The runtime role may only `EXECUTE` `func_check_access` and `func_resolve_appspace`.
 - Reserved slugs are rejected by the application, not the database.
 - Commits: `c848d0b` (registry migration and provisioning), `49e7a55` (move to `appspaces_control`).
 - Verification (plan Phase 7): duplicate slug and id rejected; `func_resolve_appspace` returns one row for a known
@@ -223,10 +225,10 @@ Status: partial. The plan records the checks; the live checks are listed in sect
   not a normal runtime path.
 - Break-glass approval (decided 16 Dec 2026, option B): no approval step in the pilot. The single-DBA route is accepted as
   a standing risk. Conditions: a named owner (NOT YET NAMED; required before pilot sign-off), a monthly owner review of
-  `appspaces_control.break_glass_audit` (proposed cadence, query in the runbook, "Ownership and owner review"), and the
+  `appspaces_directory.break_glass_audit` (proposed cadence, query in the runbook, "Ownership and owner review"), and the
   reopen trigger (a second client goes live, or an auditor requires segregation of duties). The reserved approver role
   name for that case is `approle_approver`; it is not created. Plan: "Break-glass (open item 7)".- Membership and access audit: `V2026.12.11.10.00__create_membership_and_access_audit.sql`, and
-  `indeftly/indeftly-appspace/indeftly-appspace-core/db/postgres/membership-grant.sql`. Table `appspaces_control.access_audit` records GRANTED and REFUSED rows.
+  `indeftly/indeftly-appspace/indeftly-appspace-core/db/postgres/membership-grant.sql`. Table `appspaces_directory.access_audit` records GRANTED and REFUSED rows.
 - Sequence access for the runtime role: `V2026.12.09.10.10__grant_public_sequence_runtime.sql`.
 
 ## 5. Verification checklist
@@ -322,7 +324,7 @@ To apply this recipe to another Causeway multi-module application:
   nothing. `mvn -o test` passes.
   PostgreSQL only: SQL Server has no membership tables.
 - 12 Dec 2026: A2 (Admin UI appspace selection after sign-in) built for the pilot. `AdminAppspaceSelectPage` at
-  `/wicket/admin/appspace` lists the operator's memberships through `appspaces_control.func_list_memberships` (SECURITY
+  `/wicket/admin/appspace` lists the operator's memberships through `appspaces_directory.func_list_memberships` (SECURITY
   DEFINER, runtime role EXECUTE only). The server re-checks each choice. `AdminAppspaceFilter` re-checks the stored
   selection on every request. The session selection is the third source of `AppspaceRequestContext.verifiedAppspace()`.
   Tests: webapp suite 101 pass; `Smoke_IntegTest` and `ValidateDomainModel_IntegTest` boot. Migration verified in a
