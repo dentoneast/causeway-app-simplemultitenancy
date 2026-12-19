@@ -143,7 +143,7 @@ identity spans all appspaces; the per-run membership check limits each run to it
 
 Provisioning (decided 12 Dec 2026): migration `V2026.12.12.11.05__add_appusersm_jobrunner_secman_user.sql` creates the
 Secman user `appusersm_jobrunner` (UNLOCKED, no password, so no interactive sign-in), the role `approlesm_jobrunner`, and an
-`APPSPACE_MEMBER` membership in `default`. This is the one exception to manual provisioning. The migration is
+`APPSPACE_MEMBER` membership in `appspace000` (the default appspace; its slug was `default` before 18 Dec 2026). This is the one exception to manual provisioning. The migration is
 idempotent. Migration `V2026.12.12.11.10__grant_appusersm_jobrunner_list_simple_objects.sql` grants the role one
 permission: `MEMBER VIEWING ALLOW` on `domainapp.modules.simple.dom.so.SimpleObjects#listAll`, the only call `SampleJob`
 makes. Any further grant for a new job needs its own migration. For any other appspace, add an `appspace_membership` row by hand before listing its id in

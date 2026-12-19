@@ -316,7 +316,7 @@ To apply this recipe to another Causeway multi-module application:
   audits each run. `SampleJob` runs per appspace from `causeway.jobs.appspace-ids` (empty by default: no job runs).
   Tests: 94 pass.
 - 12 Dec 2026: `appusersm_jobrunner` provisioned by migration `V2026.12.12.11.05` (the one exception to manual
-  provisioning): Secman user (UNLOCKED, no password), role, `APPSPACE_MEMBER` in `default` only. Migration
+  provisioning): Secman user (UNLOCKED, no password), role, `APPSPACE_MEMBER` in `appspace000` only (the default appspace; slug `default` when the migration ran). Migration
   `V2026.12.12.11.10` grants the role `MEMBER VIEWING ALLOW` on `SimpleObjects#listAll`, the only permission `SampleJob`
   needs. Other appspaces need a manual membership row. Verified on a copy of the dev schema; the second run changes
   nothing. `mvn -o test` passes.

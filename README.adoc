@@ -238,5 +238,5 @@ Notes:
 
 * The PostgreSQL JDBC driver is bundled only when Maven runs with `-Dspring.profiles.active=POSTGRESQL`. The Dockerfile passes this flag.
 * The JDBC URL sets `stringtype=unspecified`, so EclipseLink can bind the `UUID` `appspace_id` column. This applies to every string bind on this profile.
-* `SimpleObject.appspace_id` is an interim value. New objects are written to the default appspace (`00000000-0000-0000-0000-000000000001`) until multi-appspace support is added.
+* `SimpleObject.appspace_id` is an interim value. New objects are written to the default appspace (`00000000-0000-0000-0000-000000000001`, slug `appspace000`) until multi-appspace support is added. Slugs such as `appspace000` and `appspace001` are names only; schema per appspace is a separate decision and is not made.
 * The application connects as `appuser_runtime`, so row-level security applies to `simple.simpleobject`. The plan is in `docs/POSTGRESQL_RLS_MULTIAPPSPACE_PLAN.md`.

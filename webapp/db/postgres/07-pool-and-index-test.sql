@@ -15,13 +15,13 @@
 -- is part of the plan.
 --
 -- Required psql variables: runtime_role.
--- Requires the appspace slugs 'default' and 'beta' to exist in appspaces_control.appspace_registry.
+-- Requires the appspace slugs 'appspace000' (the default appspace) and 'beta' to exist in appspaces_control.appspace_registry.
 -- A failed check raises an exception; psql stops with a non-zero exit status (ON_ERROR_STOP).
 --
 
 BEGIN;
 
-SELECT appspace_id::text AS a FROM appspaces_control.appspace_registry WHERE slug = 'default' \gset
+SELECT appspace_id::text AS a FROM appspaces_control.appspace_registry WHERE slug = 'appspace000' \gset
 SELECT appspace_id::text AS b FROM appspaces_control.appspace_registry WHERE slug = 'beta' \gset
 SELECT set_config('p7pool.a', :'a', false) AS a_set, set_config('p7pool.b', :'b', false) AS b_set;
 

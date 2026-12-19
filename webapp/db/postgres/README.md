@@ -35,7 +35,7 @@ Migrations for the `appspaces_control` schema are in `indeftly-appspace-core/src
 
 ## Appspace registry
 
-The registry (`appspaces_control.appspace_registry`) lives in its own schema, `appspaces_control`, separate from the tenant tables in `simple`. It is created by this application's Flyway migrations (`V2026.12.05.10.00` created it in `simple`, and `V2026.12.06.10.05` moves it), which also seed the `default` appspace (`00000000-0000-0000-0000-000000000001`). An appspace here is the same idea as a tenant.
+The registry (`appspaces_control.appspace_registry`) lives in its own schema, `appspaces_control`, separate from the tenant tables in `simple`. It is created by this application's Flyway migrations (`V2026.12.05.10.00` created it in `simple`, and `V2026.12.06.10.05` moves it), which also seed the default appspace (`00000000-0000-0000-0000-000000000001`). Its slug is `appspace000` (decided 18 Dec 2026; `V2026.12.18.10.00` renamed it from `default`). The slug is a name only: schema per appspace is a separate decision and is not made. An appspace here is the same idea as a tenant.
 
 - The runtime role cannot read the registry table. It has `USAGE` on `appspaces_control`. The application checks access with `appspaces_control.func_check_access(username, appspace_id)`, which returns membership, status, `valid_until` and `grace_days`. `appspaces_control.func_resolve_appspace(slug)` resolves a slug to the appspace UUID, status, plan and expiry, and is used by verification.
 - `03-grants.sql` revokes the default table grants on the registry, so the runtime role has no access to it. Re-run `grants` after each migration.

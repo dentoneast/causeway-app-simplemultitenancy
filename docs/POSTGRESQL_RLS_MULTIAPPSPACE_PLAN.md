@@ -25,9 +25,17 @@ is `app.current_appspace`, and the identifier type is `UUID`. This document and 
 `@Multitenant` and `@TenantDiscriminatorColumn` are EclipseLink API names and are kept as they are.
 
 An **appspace slug** is the URL-safe, unique name for an appspace (used as a subdomain label or path segment).
+The default appspace has the slug `appspace000` (decided 18 Dec 2026; it was `default` before). Slugs such as
+`appspace000` and `appspace001` are names only. They do not name a schema. Schema per appspace is a separate
+decision and is not made by this change (see "Making the schema dynamic").
 
 ## Revision log
 
+- 18 Dec 2026: the default appspace slug is `appspace000` (decision 16). Migration `V2026.12.18.10.00` renames the slug
+  from `default`. The UUID `00000000-0000-0000-0000-000000000001` is unchanged, and so is `eclipselink.appspace.default-id`.
+  The historical entries below that say `default` for the slug are kept as they were written. Schema per appspace is a
+  separate decision (decision 17), so `appspace000` and `appspace001` are slugs only, not schema names. The reserved list
+  and the RLS and pool test scripts now use `appspace000`.
 - Open items re-verified against `indeftly-appspace` (17 Dec 2026). Still open: break-glass named owner (no name in either repo), `external_subject` (the code comment says it is added only with an external IdP), membership query cost (not measured), sudo bypass enforcement, cookie `Secure` default, cookie-path grace and expiry, bridge trust-boundary test, and the RLS script in CI (no `.github` workflow in either repo). Corrected the bridge row, which wrongly said there was no behavioural test.
 - 4B status and open items checked against code (17 Dec 2026). The bridge class is `CausewayBearerAuthenticator` and its
   test `CausewayBearerAuthenticator_Test` is in `indeftly-appspace-causeway-core`, not this repo. Added open rows for the
@@ -147,7 +155,7 @@ An **appspace slug** is the URL-safe, unique name for an appspace (used as a sub
   `appspaces_control.appspace_registry` and `appspaces_control.func_resolve_appspace`. The scripts
   (`03-grants.sql`, `04-verify.sql`, `appspace-provision.sql`, `db/postgres/README.md`) are updated.
   Verified in a rolled-back transaction on the running database: the foreign key from `simple.simpleobject` follows the
-  table; the `default` row reads `ACTIVE` and `SHARED`; `appuser_runtime` resolves the slug and cannot read the table.
+  table; the default row (slug `default` at the time) reads `ACTIVE` and `SHARED`; `appuser_runtime` resolves the slug and cannot read the table.
   Not yet applied to a running app: the migration takes effect when the webapp is rebuilt and started.
 - 8 Dec 2026: bridge trust boundary and migration bypass closed by review (see "Resolved open items"). Causeway system
   schemas decided: kept unchanged, intended for the admin UI or very limited secured access. Review found that the
@@ -391,14 +399,15 @@ CREATE TABLE simple.appspace_registry (
 ```
 
 3. Seed the default appspace with a fixed, documented UUID (`00000000-0000-0000-0000-000000000001`, slug
-   `default`, status `ACTIVE`). Phase 3 uses this row to backfill existing data, so the foreign key has a real
+   `default` when seeded, now `appspace000`, status `ACTIVE`). Phase 3 uses this row to backfill existing data, so the foreign key has a real
    target. Whether the seed stays in production is an open item.
 
 4. Slug rules:
    - Lowercase letters, digits and hyphens. 1 to 63 characters. No leading or trailing hyphen. The DB `CHECK`
      enforces this.
    - Reserved slugs are rejected by the application, not the DB. Initial list: `www`, `api`, `admin`, `app`,
-     `static`, `assets`, `login`, `logout`, `health`, `actuator`, `default`. The list lives in one place in code.
+     `static`, `assets`, `login`, `logout`, `health`, `actuator`, `default`, `appspace000` (added 18 Dec 2026). The list
+     lives in one place in code.
    - Slugs are immutable once the appspace is `ACTIVE`, because URLs and bookmarks depend on them. Changing one
      is a provisioning action, not a normal update.
 
@@ -1553,6 +1562,8 @@ Recommendations are not decisions until the Decision column is filled in.
 | 13 | Reserved slug list (phase 2 step 4) | Confirm the list. Source: (i) Java constant; (ii) SQL; (iii) both, kept in sync | (iii) (current) | Chosen: (iii), 8 Dec 2026 |
 | 14 | Slug routing | (i) path segment (current API design); (ii) subdomain only (wildcard DNS and TLS); (iii) both | (i) | Chosen: (i), 8 Dec 2026 |
 | 15 | Provisioning interface | (i) psql script (current); (ii) admin API later | (i) now | Chosen: (i) now, 8 Dec 2026 |
+| 16 | Default appspace slug | (i) keep `default`; (ii) `appspace000` (slug only; the UUID is unchanged) | (ii) | Chosen: (ii), 18 Dec 2026. Migration `V2026.12.18.10.00` renames the slug. Not a schema name |
+| 17 | Schema per appspace | Separate decision. `appspace000` and `appspace001` are slugs for now and do not name schemas | Not decided here | Recorded 18 Dec 2026. Stays open until a customer needs it |
 
 ### Break-glass (open item 7)
 

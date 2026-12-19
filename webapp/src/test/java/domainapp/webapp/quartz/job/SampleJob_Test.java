@@ -29,7 +29,7 @@ class SampleJob_Test {
     @Test
     void aJobWithANonUuidAppspaceDoesNotRun() {
         var data = new JobDataMap();
-        data.put(SampleJob.APPSPACE_ID_KEY, "default");
+        data.put(SampleJob.APPSPACE_ID_KEY, "appspace000");
 
         assertThrows(JobExecutionException.class, () -> SampleJob.appspaceIdOf(data));
     }
